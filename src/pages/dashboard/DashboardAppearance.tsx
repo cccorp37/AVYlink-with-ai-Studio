@@ -17,6 +17,10 @@ import {
   ImageIcon,
   Lock,
   Upload,
+  Smartphone,
+  LayoutGrid,
+  CreditCard,
+  Clapperboard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,6 +120,18 @@ const BUTTON_STYLES = [
 
 const FONT_STYLES = [
   {
+    id: "jakarta",
+    label: "Jakarta",
+    style: { fontFamily: "'Plus Jakarta Sans', sans-serif" },
+    desc: "Fluide HD",
+  },
+  {
+    id: "outfit",
+    label: "Outfit",
+    style: { fontFamily: "'Outfit', sans-serif" },
+    desc: "Géométrique",
+  },
+  {
     id: "inter",
     label: "Inter",
     style: { fontFamily: "Inter, sans-serif" },
@@ -126,24 +142,6 @@ const FONT_STYLES = [
     label: "DM Sans",
     style: { fontFamily: "DM Sans, sans-serif" },
     desc: "Élégant",
-  },
-  {
-    id: "mono",
-    label: "Mono",
-    style: { fontFamily: "JetBrains Mono, monospace" },
-    desc: "Technique",
-  },
-  {
-    id: "serif",
-    label: "Serif",
-    style: { fontFamily: "Georgia, serif" },
-    desc: "Classique",
-  },
-  {
-    id: "playfair",
-    label: "Playfair",
-    style: { fontFamily: "Playfair Display, serif" },
-    desc: "Éditorial",
   },
   {
     id: "poppins",
@@ -158,16 +156,22 @@ const FONT_STYLES = [
     desc: "Futuriste",
   },
   {
-    id: "cabinet",
-    label: "Cabinet",
-    style: { fontFamily: "Cabinet Grotesk, sans-serif" },
-    desc: "Bold",
+    id: "playfair",
+    label: "Playfair",
+    style: { fontFamily: "Playfair Display, serif" },
+    desc: "Éditorial",
   },
   {
     id: "lora",
     label: "Lora",
     style: { fontFamily: "Lora, serif" },
     desc: "Littéraire",
+  },
+  {
+    id: "mono",
+    label: "Mono",
+    style: { fontFamily: "JetBrains Mono, monospace" },
+    desc: "Technique",
   },
 ];
 
@@ -182,25 +186,25 @@ const LAYOUT_STYLES = [
     id: "classic",
     label: "Classique",
     desc: "Couverture + liens empilés",
-    emoji: "📱",
+    Icon: Smartphone,
   },
   {
     id: "bento",
     label: "Grille Bento",
     desc: "Tuiles 2 colonnes modernes",
-    emoji: "🍱",
+    Icon: LayoutGrid,
   },
   {
     id: "minimal_card",
     label: "Carte vCard",
     desc: "Carte de visite flottante",
-    emoji: "📇",
+    Icon: CreditCard,
   },
   {
     id: "hero_cover",
     label: "Poster Hero",
     desc: "Grande bannière immersive",
-    emoji: "🎬",
+    Icon: Clapperboard,
   },
 ];
 
@@ -317,30 +321,52 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
     const file = e.target.files?.[0];
     if (!file || !user) return;
     setUploadingBg(true);
-    const ext = file.name.split(".").pop();
-    const path = `${user.id}/background.${ext}`;
-    const { error } = await supabase.storage
-      .from("backgrounds")
-      .upload(path, file, { upsert: true });
-    if (error) {
-      toast({
-        title: "Erreur upload",
-        description: error.message,
-        variant: "destructive",
-      });
+    try {
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `${user.id}/background.${ext}`;
+      const { data: uploadRes, error } = await supabase.storage
+        .from("backgrounds")
+        .upload(path, file, { upsert: true });
+      if (error) {
+        toast({
+          title: "Erreur d'importation",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      const publicUrl =
+        (uploadRes as any)?.publicUrl ||
+        supabase.storage.from("backgrounds").getPublicUrl(path).data.publicUrl;
+      const url =
+        publicUrl.startsWith("data:") || publicUrl.startsWith("blob:")
+          ? publicUrl
+          : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
+      setBgImageUrl(url);
+      if (profile) {
+        await onUpdate({ background_image_url: url } as any);
+        await supabase
+          .from("profiles")
+          .update({ background_image_url: url } as any)
+          .eq("id", profile.id);
+      }
+      toast({ title: "Image d'arrière-plan appliquée avec succès !" });
+    } finally {
       setUploadingBg(false);
-      return;
+      e.target.value = "";
     }
-    const { data } = supabase.storage.from("backgrounds").getPublicUrl(path);
-    const url = data.publicUrl + `?t=${Date.now()}`;
-    setBgImageUrl(url);
-    toast({ title: "✅ Image de fond ajoutée — pense à sauvegarder !" });
-    setUploadingBg(false);
   };
 
-  const removeBgImage = () => {
+  const removeBgImage = async () => {
     setBgImageUrl("");
-    toast({ title: "Image de fond supprimée — pense à sauvegarder !" });
+    if (profile) {
+      await onUpdate({ background_image_url: null } as any);
+      await supabase
+        .from("profiles")
+        .update({ background_image_url: null } as any)
+        .eq("id", profile.id);
+    }
+    toast({ title: "Image d'arrière-plan retirée" });
   };
 
   const handleSaveCustomTemplate = async () => {
@@ -457,18 +483,27 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
           {LAYOUT_STYLES.map((ls) => {
             const active = selectedLayout === ls.id;
+            const LayoutIcon = ls.Icon;
             return (
               <button
                 key={ls.id}
                 type="button"
                 onClick={() => setSelectedLayout(ls.id)}
-                className={`p-3 rounded-xl border-2 text-left transition-all flex flex-col gap-1 ${
+                className={`p-3.5 rounded-xl border-2 text-left transition-all flex flex-col gap-1.5 ${
                   active
                     ? "border-primary bg-primary/10 shadow-xs"
                     : "border-border/50 bg-secondary/20 hover:border-primary/30"
                 }`}
               >
-                <span className="text-lg">{ls.emoji}</span>
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                    active
+                      ? "gradient-cta text-primary-foreground shadow-xs"
+                      : "bg-card text-muted-foreground border border-border/50"
+                  }`}
+                >
+                  <LayoutIcon className="w-4 h-4" />
+                </div>
                 <span className="font-dm font-bold text-xs text-foreground">
                   {ls.label}
                 </span>
@@ -709,26 +744,28 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                 <img
                   src={bgImageUrl}
                   alt="Arrière-plan"
-                  className="w-full h-32 object-cover"
+                  className="w-full h-36 object-cover"
                 />
-                <div className="absolute inset-0 bg-black/20 flex items-center justify-center gap-2 opacity-0 hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-2.5 right-2.5 flex items-center gap-2">
                   <motion.button
                     whileTap={{ scale: 0.95 }}
                     onClick={() => bgInputRef.current?.click()}
-                    className="px-3 py-1.5 bg-white/90 text-foreground rounded-lg text-xs font-semibold shadow"
+                    className="px-3 py-1.5 bg-card/95 text-foreground backdrop-blur-md rounded-xl text-xs font-bold shadow-md border border-border/50 flex items-center gap-1.5"
                   >
                     {uploadingBg ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                     ) : (
-                      "Changer"
+                      <Upload className="w-3.5 h-3.5 text-primary" />
                     )}
+                    <span>Changer</span>
                   </motion.button>
                   <motion.button
                     whileTap={{ scale: 0.95 }}
                     onClick={removeBgImage}
-                    className="px-3 py-1.5 bg-destructive/90 text-white rounded-lg text-xs font-semibold shadow"
+                    className="px-3 py-1.5 bg-destructive/95 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-1"
                   >
-                    Supprimer
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Supprimer</span>
                   </motion.button>
                 </div>
               </div>

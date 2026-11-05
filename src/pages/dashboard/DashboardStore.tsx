@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Package,
   Plus,
@@ -16,6 +16,8 @@ import {
   BookOpen,
   FileArchive,
   HardDrive,
+  Upload,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,10 +122,47 @@ export default function DashboardStore({ profile }: Props) {
     header_text: "",
   });
   const [saving, setSaving] = useState(false);
+  const [uploadingStoreImg, setUploadingStoreImg] = useState(false);
+  const storeImgInputRef = useRef<HTMLInputElement>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>("all");
 
   const isBusiness = profile?.plan === "business";
+
+  const handleStoreImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !profile) return;
+    setUploadingStoreImg(true);
+    try {
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `${profile.user_id}/store_${Date.now()}.${ext}`;
+      const { data: uploadRes, error } = await supabase.storage
+        .from("covers")
+        .upload(path, file, { upsert: true });
+      if (error) {
+        toast({
+          title: "Erreur d'importation",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      const publicUrl =
+        (uploadRes as any)?.publicUrl ||
+        supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
+      const finalUrl =
+        publicUrl.startsWith("data:") || publicUrl.startsWith("blob:")
+          ? publicUrl
+          : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
+      setForm((f) => ({ ...f, image_url: finalUrl }));
+      toast({ title: "Image importée avec succès !" });
+    } finally {
+      setUploadingStoreImg(false);
+      e.target.value = "";
+    }
+  };
 
   useEffect(() => {
     if (!profile) return;
@@ -544,19 +583,61 @@ export default function DashboardStore({ profile }: Props) {
               </div>
             </div>
 
-            {/* Image URL */}
+            {/* Image URL + Direct Upload */}
             <div>
-              <label className="text-sm font-medium">
-                Image / Créative (URL)
+              <label className="text-sm font-medium mb-1.5 block">
+                Image / Visuel du produit
               </label>
-              <Input
-                value={form.image_url}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, image_url: e.target.value }))
-                }
-                placeholder="https://..."
-                className="rounded-xl"
-              />
+              <div className="space-y-2">
+                {form.image_url && (
+                  <div className="relative h-28 w-full rounded-xl overflow-hidden border border-border/60 bg-muted/30">
+                    <img
+                      src={form.image_url}
+                      alt="Aperçu"
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, image_url: "" }))}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => storeImgInputRef.current?.click()}
+                    disabled={uploadingStoreImg}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/15 transition-colors flex-shrink-0"
+                  >
+                    {uploadingStoreImg ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {uploadingStoreImg ? "Import..." : "Importer photo"}
+                    </span>
+                  </button>
+                  <input
+                    ref={storeImgInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleStoreImageUpload}
+                  />
+                  <Input
+                    value={form.image_url}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, image_url: e.target.value }))
+                    }
+                    placeholder="Ou coller une URL https://..."
+                    className="rounded-xl flex-1 text-xs"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Catégorie */}

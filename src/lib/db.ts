@@ -311,11 +311,9 @@ class FirebaseQueryBuilder {
 
           if (idCond && this.conditions.length === 1 && typeof idCond.value === 'string') {
             const docRef = doc(db, this.table, idCond.value);
-            const currentDoc = await getDoc(docRef);
-            const prevData = currentDoc.exists() ? currentDoc.data() : {};
             if (this.action === 'update') {
               await setDoc(docRef, { ...cleanedUpdate, id: idCond.value }, { merge: true });
-              affectedDocs.push({ ...prevData, ...cleanedUpdate, id: idCond.value });
+              affectedDocs.push({ ...cleanedUpdate, id: idCond.value });
             } else {
               await deleteDoc(docRef);
               affectedDocs.push({ id: idCond.value });
@@ -397,8 +395,68 @@ const waitForInitialAuth = () => {
   });
 };
 
-export const firestoreDB = {
+async function compressImageFile(file: File | Blob, bucket: string): Promise<string> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return rawDataUrl;
+  }
+
+  const fileType = (file as File).type || "";
+  if (fileType && !fileType.startsWith("image/")) {
+    return rawDataUrl;
+  }
+
+  return new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const isAvatar = bucket === "avatars";
+        const maxW = isAvatar ? 512 : 1400;
+        const maxH = isAvatar ? 512 : 850;
+        let width = img.naturalWidth || img.width || maxW;
+        let height = img.naturalHeight || img.height || maxH;
+
+        if (width > maxW || height > maxH) {
+          const ratio = Math.min(maxW / width, maxH / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const quality = isAvatar ? 0.86 : 0.82;
+        let compressed = canvas.toDataURL("image/jpeg", quality);
+        // Ensure we stay well below Firestore 1MB document limit (~350KB max per image)
+        if (compressed.length > 360000) {
+          compressed = canvas.toDataURL("image/jpeg", 0.68);
+        }
+        resolve(compressed);
+      } catch {
+        resolve(rawDataUrl);
+      }
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
+export const firestoreDB = {
   from: (table: string) => new FirebaseQueryBuilder(table),
   auth: {
     getUser: async () => {
@@ -450,23 +508,21 @@ export const firestoreDB = {
     from: (bucket: string) => ({
       upload: async (path: string, file: File | Blob, _options?: { upsert?: boolean }) => {
         try {
-          // 1. Read file to base64 data URL
-          const base64Data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-
+          // 1. Compress & optimize image on client canvas so uploads are instant and never exceed Firestore 1MB limit
+          const base64Data = await compressImageFile(file, bucket);
           let publicUrl: string | null = null;
 
-          // 2. Post to resilient server upload endpoint
+          // 2. Post to resilient server upload endpoint with fast timeout
           try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
             const res = await fetch("/api/upload", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ fileData: base64Data, fileName: path, bucket }),
+              signal: controller.signal,
             });
+            clearTimeout(timeoutId);
             if (res.ok) {
               const rData = await res.json();
               if (rData.url) {
@@ -475,15 +531,15 @@ export const firestoreDB = {
             }
           } catch (_) {}
 
-          // 3. Parallel sync to Firebase Storage if possible
-          try {
-            const storageRef = ref(storage, `${bucket}/${path}`);
-            await uploadBytes(storageRef, file);
-            const dlUrl = await getDownloadURL(storageRef);
-            if (!publicUrl) publicUrl = dlUrl;
-          } catch (_) {}
+          // 3. Background non-blocking sync to Firebase Storage
+          void (async () => {
+            try {
+              const storageRef = ref(storage, `${bucket}/${path}`);
+              await uploadBytes(storageRef, file);
+            } catch (_) {}
+          })();
 
-          // Fallback to base64 if server endpoint did not return
+          // Fallback to compressed base64 Data URL if server endpoint did not return
           if (!publicUrl) {
             publicUrl = base64Data;
           }

@@ -12,8 +12,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        inter: ['Inter', 'sans-serif'],
-        dm: ['DM Sans', 'sans-serif'],
+        sans: ['Plus Jakarta Sans', 'DM Sans', 'sans-serif'],
+        inter: ['Plus Jakarta Sans', 'DM Sans', 'sans-serif'],
+        dm: ['Outfit', 'Plus Jakarta Sans', 'DM Sans', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
       },
       colors: {
         border: "hsl(var(--border))",

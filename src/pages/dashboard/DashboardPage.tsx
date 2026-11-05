@@ -51,6 +51,8 @@ import {
   MessageCircle,
   Heart,
   QrCode,
+  Upload,
+  Image as ImageIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import SocialIcon, {
@@ -307,7 +309,7 @@ const SHOP_ITEM_TYPES = [
 
 function BlockPreviewIcon({ type }: { type: string }) {
   const b = BLOCK_TYPES.find((bt) => bt.type === type);
-  if (!b) return <span className="text-xl">📦</span>;
+  if (!b) return <Layers className="w-5 h-5 text-primary" />;
   const IconComp = b.Icon;
   return <IconComp className={`w-5 h-5 ${b.iconColor}`} />;
 }
@@ -322,9 +324,39 @@ function BlockEditor({
   onClose: () => void;
 }) {
   const [form, setForm] = useState({ ...block });
+  const [uploadingBlockImg, setUploadingBlockImg] = useState(false);
+  const blockImgInputRef = useRef<HTMLInputElement>(null);
 
   const updateContent = (key: string, value: unknown) => {
     setForm((f) => ({ ...f, content: { ...(f.content || {}), [key]: value } }));
+  };
+
+  const handleBlockImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBlockImg(true);
+    try {
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `products/item_${Date.now()}.${ext}`;
+      const { data: uploadRes, error } = await supabase.storage
+        .from("covers")
+        .upload(path, file, { upsert: true });
+      if (!error) {
+        const publicUrl =
+          (uploadRes as any)?.publicUrl ||
+          supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
+        if (publicUrl) {
+          const finalUrl =
+            publicUrl.startsWith("data:") || publicUrl.startsWith("blob:")
+              ? publicUrl
+              : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
+          updateContent("image_url", finalUrl);
+        }
+      }
+    } finally {
+      setUploadingBlockImg(false);
+      e.target.value = "";
+    }
   };
 
   return (
@@ -920,15 +952,55 @@ function BlockEditor({
                 />
               </div>
               <div>
-                <label className="text-sm font-medium text-foreground mb-1 block">
-                  Créative / Image (URL)
+                <label className="text-sm font-medium text-foreground mb-1.5 block">
+                  Image / Visuel du produit
                 </label>
-                <Input
-                  value={(form.content?.image_url as string) || ""}
-                  onChange={(e) => updateContent("image_url", e.target.value)}
-                  placeholder="https://..."
-                  className="rounded-xl"
-                />
+                <div className="space-y-2">
+                  {(form.content?.image_url as string) && (
+                    <div className="relative h-28 w-full rounded-xl overflow-hidden border border-border/60 bg-muted/30">
+                      <img
+                        src={form.content?.image_url as string}
+                        alt="Aperçu produit"
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateContent("image_url", "")}
+                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => blockImgInputRef.current?.click()}
+                      disabled={uploadingBlockImg}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/15 transition-colors flex-shrink-0"
+                    >
+                      {uploadingBlockImg ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{uploadingBlockImg ? "Import..." : "Importer photo"}</span>
+                    </button>
+                    <input
+                      ref={blockImgInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleBlockImageUpload}
+                    />
+                    <Input
+                      value={(form.content?.image_url as string) || ""}
+                      onChange={(e) => updateContent("image_url", e.target.value)}
+                      placeholder="Ou coller une URL https://..."
+                      className="rounded-xl flex-1 text-xs"
+                    />
+                  </div>
+                </div>
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground mb-1 block">
@@ -1491,11 +1563,12 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
   const c = (block.content || {}) as Record<string, unknown>;
 
   if (block.type === "heading") {
+    const headingText = (c.text as string) || block.title;
     return (
       <div className="text-center py-1">
-        {c.text && (
+        {headingText && (
           <p className="font-dm font-bold text-xs text-foreground">
-            {c.text as string}
+            {headingText}
           </p>
         )}
         {c.subtitle && (
@@ -1819,6 +1892,79 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
     );
   }
 
+  if (block.type === "group") {
+    const groupLinks = (c.links as Array<{ title: string; url: string }>) || [];
+    return (
+      <div className="p-2.5 rounded-xl border border-border/40 bg-secondary/20 space-y-1.5">
+        <p className="text-[10px] font-bold text-foreground truncate">
+          {block.title || "Groupe de liens"}
+        </p>
+        {groupLinks.slice(0, 3).map((l, i) => (
+          <div
+            key={i}
+            className="px-2.5 py-1.5 rounded-lg bg-background/80 border border-border/40 text-[9px] font-semibold text-foreground flex items-center justify-between"
+          >
+            <span className="truncate">{l.title || "Lien"}</span>
+            <ExternalLink className="w-2.5 h-2.5 text-muted-foreground flex-shrink-0" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (block.type === "testimonials") {
+    const items =
+      (c.items as Array<{
+        author: string;
+        role?: string;
+        comment: string;
+        rating?: number;
+      }>) || [];
+    return (
+      <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-1.5">
+        <div className="flex items-center gap-1.5">
+          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+          <p className="text-[10px] font-bold text-foreground truncate">
+            {block.title || "Avis clients"}
+          </p>
+        </div>
+        {items.slice(0, 1).map((it, i) => (
+          <div key={i} className="p-2 rounded-lg bg-background/80 text-[9px]">
+            <p className="italic text-foreground/80 line-clamp-2">
+              “{it.comment || "Excellent service !"}”
+            </p>
+            <p className="font-bold text-foreground mt-1">
+              — {it.author || "Client"}
+            </p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (block.type === "faq") {
+    const items =
+      (c.items as Array<{ question: string; answer: string }>) || [];
+    return (
+      <div className="p-2.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 space-y-1">
+        <div className="flex items-center gap-1.5">
+          <HelpCircle className="w-3.5 h-3.5 text-cyan-500" />
+          <p className="text-[10px] font-bold text-foreground truncate">
+            {block.title || "Questions fréquentes"}
+          </p>
+        </div>
+        {items.slice(0, 2).map((it, i) => (
+          <div
+            key={i}
+            className="px-2 py-1 rounded bg-background/80 text-[9px] font-medium text-foreground truncate"
+          >
+            • {it.question || "Question"}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   // Fallback
   return (
     <div className="flex items-center gap-2 p-2 rounded-xl border border-border/40 bg-secondary/20">
@@ -1991,63 +2137,127 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
-    setUploading(true);
-    const ext = file.name.split(".").pop();
-    const path = `${profile.user_id}/avatar.${ext}`;
-    const { data: uploadRes, error } = await supabase.storage
-      .from("avatars")
-      .upload(path, file, { upsert: true });
-    if (error) {
+    if (file.size > 12 * 1024 * 1024) {
       toast({
-        title: "Erreur upload",
-        description: error.message,
+        title: "Fichier trop volumineux",
+        description: "La taille maximale est de 12 Mo.",
         variant: "destructive",
       });
-      setUploading(false);
+      e.target.value = "";
       return;
     }
-    const publicUrl = (uploadRes as any)?.publicUrl || supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
-    const avatarUrl = publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
-    setForm((f) => ({ ...f, avatar_url: avatarUrl }));
-    await onUpdate({ avatar_url: avatarUrl });
-    await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", profile.id);
-    toast({ title: "✅ Photo de profil mise à jour !" });
-    setUploading(false);
+    setUploading(true);
+    try {
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `${profile.user_id}/avatar.${ext}`;
+      const { data: uploadRes, error } = await supabase.storage
+        .from("avatars")
+        .upload(path, file, { upsert: true });
+      if (error) {
+        toast({
+          title: "Erreur d'importation",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      const publicUrl =
+        (uploadRes as any)?.publicUrl ||
+        supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+      const avatarUrl =
+        publicUrl.startsWith("data:") || publicUrl.startsWith("blob:")
+          ? publicUrl
+          : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
+      setForm((f) => ({ ...f, avatar_url: avatarUrl }));
+      await onUpdate({ avatar_url: avatarUrl });
+      await supabase
+        .from("profiles")
+        .update({ avatar_url: avatarUrl })
+        .eq("id", profile.id);
+      toast({ title: "Photo de profil mise à jour avec succès !" });
+    } catch (err: any) {
+      toast({
+        title: "Erreur lors de l'importation",
+        description: err?.message || "Veuillez réessayer avec une autre image.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
   };
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
-    setUploadingCover(true);
-    const ext = file.name.split(".").pop();
-    const path = `${profile.user_id}/cover.${ext}`;
-    const { data: uploadRes, error } = await supabase.storage
-      .from("covers")
-      .upload(path, file, { upsert: true });
-    if (error) {
+    if (file.size > 15 * 1024 * 1024) {
       toast({
-        title: "Erreur upload",
-        description: error.message,
+        title: "Fichier trop volumineux",
+        description: "La taille maximale est de 15 Mo.",
         variant: "destructive",
       });
-      setUploadingCover(false);
+      e.target.value = "";
       return;
     }
-    const publicUrl = (uploadRes as any)?.publicUrl || supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
-    const coverUrl = publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
-    setForm((f) => ({ ...f, cover_url: coverUrl }));
-    await onUpdate({ cover_url: coverUrl } as Partial<Profile>);
-    await supabase.from("profiles").update({ cover_url: coverUrl }).eq("id", profile.id);
-    toast({ title: "✅ Photo de couverture mise à jour !" });
-    setUploadingCover(false);
+    setUploadingCover(true);
+    try {
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `${profile.user_id}/cover.${ext}`;
+      const { data: uploadRes, error } = await supabase.storage
+        .from("covers")
+        .upload(path, file, { upsert: true });
+      if (error) {
+        toast({
+          title: "Erreur d'importation",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+      const publicUrl =
+        (uploadRes as any)?.publicUrl ||
+        supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
+      const coverUrl =
+        publicUrl.startsWith("data:") || publicUrl.startsWith("blob:")
+          ? publicUrl
+          : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
+      setForm((f) => ({ ...f, cover_url: coverUrl }));
+      await onUpdate({ cover_url: coverUrl } as Partial<Profile>);
+      await supabase
+        .from("profiles")
+        .update({ cover_url: coverUrl })
+        .eq("id", profile.id);
+      toast({ title: "Photo de couverture mise à jour avec succès !" });
+    } catch (err: any) {
+      toast({
+        title: "Erreur lors de l'importation",
+        description: err?.message || "Veuillez réessayer avec une autre image.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingCover(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!profile) return;
+    setForm((f) => ({ ...f, cover_url: "" }));
+    await onUpdate({ cover_url: null } as unknown as Partial<Profile>);
+    await supabase
+      .from("profiles")
+      .update({ cover_url: null })
+      .eq("id", profile.id);
+    toast({ title: "Photo de couverture retirée" });
   };
 
   const addBlock = (type: string) => {
     const blockDef = BLOCK_TYPES.find((b) => b.type === type);
     if ((blockDef as any)?.businessOnly && profile?.plan !== "business") {
       toast({
-        title: "Plan Business Requis (5 850 FCFA) 💼",
-        description: "L'e-commerce, les packs de formation et les fichiers lourds sont réservés au Plan Business.",
+        title: "Plan Business Requis (5 850 FCFA)",
+        description:
+          "L'e-commerce, les packs de formation et les fichiers lourds sont réservés au Plan Business.",
         variant: "destructive",
       });
       navigate("/dashboard/abonnement");
@@ -2055,16 +2265,77 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
     }
     if (blockDef?.premium && profile?.plan === "free") {
       toast({
-        title: "Fonctionnalité Premium 👑",
+        title: "Fonctionnalité Premium",
         description: "Passe au plan Premium pour utiliser ce bloc.",
         variant: "destructive",
       });
       return;
     }
+
+    const defaultContents: Record<string, Record<string, unknown>> = {
+      heading: { text: "", subtitle: "" },
+      text: { text: "" },
+      divider: { style: "solid" },
+      form: {
+        formTitle: "Contactez-moi",
+        successMessage: "Merci, je vous réponds très vite !",
+        includeMessage: true,
+      },
+      group: {
+        description: "",
+        links: [{ title: "Mon lien principal", url: "https://" }],
+      },
+      testimonials: {
+        items: [
+          {
+            author: "Client satisfait",
+            role: "Client vérifié",
+            comment: "Service rapide et professionnel, je recommande à 100% !",
+            rating: 5,
+          },
+        ],
+      },
+      faq: {
+        items: [
+          {
+            question: "Comment passer commande ou réserver ?",
+            answer:
+              "Cliquez directement sur l'offre souhaitée ou contactez-moi via le bouton WhatsApp.",
+          },
+        ],
+      },
+      tip_jar: {
+        description:
+          "Soutenez mes créations avec un pourboire via Orange Money ou MTN MoMo",
+        amounts: [500, 1000, 2500, 5000],
+      },
+      countdown: {
+        target_date: new Date(Date.now() + 3 * 86400000)
+          .toISOString()
+          .slice(0, 16),
+        subtitle: "Offre spéciale à durée limitée",
+        cta_text: "En profiter maintenant",
+        cta_url: "",
+      },
+      whatsapp_cta: {
+        phone: "",
+        button_text: "Discuter sur WhatsApp",
+        subtitle: "Réponse rapide garantie",
+        message: "Bonjour ! Je viens de visiter votre page AvyLink.",
+      },
+      shop_item: {
+        item_type: "article",
+        name: "",
+        price: 5000,
+        description: "",
+        seller_name: profile?.display_name || "",
+      },
+    };
+
     setEditingBlock({
       type,
       title: "",
-      content: {},
+      content: defaultContents[type] || {},
       position: blocks.length,
       is_active: true,
     });
@@ -2113,8 +2384,21 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
 
   const saveBlock = async (data: Partial<PageBlock>) => {
     if (!profile) return;
-    let content = (data.content || {}) as Record<string, unknown>;
+    let content = { ...((data.content || {}) as Record<string, unknown>) };
+
+    // Ensure heading/text blocks work seamlessly even if user only typed into "Titre du bloc"
+    if (
+      (data.type === "heading" || data.type === "text") &&
+      !String(content.text || "").trim() &&
+      data.title?.trim()
+    ) {
+      content.text = data.title.trim();
+    }
+
     if (data.type === "shop_item") {
+      if (!String(content.name || "").trim() && data.title?.trim()) {
+        content.name = data.title.trim();
+      }
       content = await syncShopItem(
         content,
         content.store_item_id as string | undefined,
@@ -2146,7 +2430,7 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         ),
       );
       setEditingBlock(null);
-      toast({ title: "✅ Bloc mis à jour !" });
+      toast({ title: "Bloc mis à jour !" });
 
       try {
         const { data: updated } = await supabase
@@ -2168,7 +2452,7 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         console.error("Error saving block update:", err);
       }
     } else {
-      // Optimistic insert so the block is immediately visible in the live preview
+      // Optimistic insert with consistent ID between client and Firestore
       const tempId =
         "block_" +
         Date.now() +
@@ -2178,7 +2462,7 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         id: tempId,
         profile_id: profile.id,
         type: data.type!,
-        title: data.title || null,
+        title: data.title || (content.name as string) || null,
         content: content as Record<string, string | number | boolean | null>,
         position: blocks.length,
         is_active: true,
@@ -2187,16 +2471,17 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
 
       setBlocks((prev) => [...prev, newBlock]);
       setEditingBlock(null);
-      toast({ title: "✅ Bloc ajouté avec succès !" });
+      toast({ title: "Bloc ajouté avec succès !" });
 
       try {
         const { data: created } = await supabase
           .from("page_blocks")
           .insert([
             {
+              id: tempId,
               profile_id: profile.id,
               type: data.type!,
-              title: data.title || null,
+              title: data.title || (content.name as string) || null,
               content: content as Record<
                 string,
                 string | number | boolean | null
@@ -2462,33 +2747,63 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
       {/* Cover photo + Avatar section */}
       <div className="bg-card rounded-2xl border border-border/50 shadow-card overflow-hidden">
         {/* Cover photo */}
-        <div className="relative h-36 bg-gradient-to-br from-primary/20 to-primary/5 group">
+        <div
+          onClick={() => !uploadingCover && coverInputRef.current?.click()}
+          className="relative h-40 sm:h-44 bg-gradient-to-br from-primary/20 via-primary/10 to-secondary/30 group cursor-pointer overflow-hidden"
+        >
           {form.cover_url ? (
             <img
               src={form.cover_url}
               alt="Couverture"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <p className="text-xs text-muted-foreground">
-                Aucune photo de couverture
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
+              <div className="w-10 h-10 rounded-2xl bg-background/70 backdrop-blur-xs border border-border/50 flex items-center justify-center shadow-xs">
+                <ImageIcon className="w-5 h-5 text-primary" />
+              </div>
+              <p className="text-xs font-medium">
+                Ajouter une bannière de couverture
               </p>
             </div>
           )}
-          <button
-            onClick={() => coverInputRef.current?.click()}
-            className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/30 transition-all opacity-0 group-hover:opacity-100"
+
+          {/* Always-visible modern action bar on mobile + desktop */}
+          <div
+            className="absolute bottom-3 right-3 flex items-center gap-2 z-10"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 bg-white/90 text-foreground px-4 py-2 rounded-xl text-sm font-semibold shadow">
+            {form.cover_url && (
+              <button
+                type="button"
+                onClick={handleRemoveCover}
+                className="inline-flex items-center gap-1 bg-black/65 hover:bg-black/80 text-white backdrop-blur-md px-2.5 py-1.5 rounded-xl text-xs font-semibold shadow-md transition-all active:scale-95"
+                title="Retirer la couverture"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Retirer</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => coverInputRef.current?.click()}
+              disabled={uploadingCover}
+              className="inline-flex items-center gap-1.5 bg-card/95 hover:bg-card text-foreground backdrop-blur-md px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-md border border-border/50 transition-all active:scale-95"
+            >
               {uploadingCover ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
               ) : (
-                <Camera className="w-4 h-4" />
+                <Camera className="w-3.5 h-3.5 text-primary" />
               )}
-              {uploadingCover ? "Upload..." : "Modifier la couverture"}
-            </div>
-          </button>
+              <span>
+                {uploadingCover
+                  ? "Importation..."
+                  : form.cover_url
+                    ? "Changer la couverture"
+                    : "Importer une couverture"}
+              </span>
+            </button>
+          </div>
           <input
             ref={coverInputRef}
             type="file"
@@ -2499,52 +2814,76 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         </div>
 
         {/* Avatar */}
-        <div className="px-6 pb-6">
-          <div className="flex items-end gap-4 -mt-10 mb-4">
-            <div className="relative flex-shrink-0">
-              {form.avatar_url ? (
-                <img
-                  src={form.avatar_url}
-                  alt="Avatar"
-                  className="w-20 h-20 rounded-full object-cover shadow-blue border-4 border-card"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-full gradient-primary flex items-center justify-center text-primary-foreground text-2xl font-bold shadow-blue border-4 border-card">
-                  {(form.display_name || form.username || "U")[0].toUpperCase()}
-                </div>
-              )}
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-sm hover:bg-primary/90 transition-colors"
+        <div className="px-5 sm:px-6 pb-5">
+          <div className="flex flex-wrap items-end justify-between gap-4 -mt-10 mb-3 relative z-10">
+            <div className="flex items-end gap-3.5">
+              <div
+                onClick={() => !uploading && fileInputRef.current?.click()}
+                className="relative flex-shrink-0 cursor-pointer group"
               >
-                {uploading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                {form.avatar_url ? (
+                  <img
+                    src={form.avatar_url}
+                    alt="Avatar"
+                    className="w-20 h-20 rounded-full object-cover shadow-blue border-4 border-card bg-card"
+                  />
                 ) : (
-                  <Camera className="w-3.5 h-3.5" />
+                  <div className="w-20 h-20 rounded-full gradient-primary flex items-center justify-center text-primary-foreground text-2xl font-bold shadow-blue border-4 border-card">
+                    {(form.display_name || form.username || "U")[0].toUpperCase()}
+                  </div>
                 )}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleAvatarUpload}
-              />
-            </div>
-            <div className="pb-1">
-              <p className="font-dm font-bold text-base text-foreground">
-                {form.display_name || "Ton nom"}
-              </p>
-              {form.username && (
-                <p className="text-xs text-muted-foreground">
-                  @{form.username}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                  disabled={uploading}
+                  className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full gradient-cta text-primary-foreground flex items-center justify-center shadow-md border-2 border-card hover:scale-105 active:scale-95 transition-transform"
+                  title="Changer la photo de profil"
+                >
+                  {uploading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarUpload}
+                />
+              </div>
+              <div className="pb-1">
+                <p className="font-dm font-bold text-base text-foreground leading-tight">
+                  {form.display_name || "Ton nom"}
                 </p>
-              )}
+                {form.username && (
+                  <p className="text-xs text-muted-foreground font-medium">
+                    @{form.username}
+                  </p>
+                )}
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/25 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-bold transition-all active:scale-95"
+            >
+              {uploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>{uploading ? "Import..." : "Photo de profil"}</span>
+            </button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Photo de profil : JPG, PNG. Max 5MB. &nbsp;|&nbsp; Couverture :
-            recommandé 1200×400px.
+          <p className="text-[11px] text-muted-foreground">
+            Optimisation HD automatique (JPG, PNG, WebP) — chargement ultra-rapide sur mobile.
           </p>
         </div>
       </div>
@@ -2643,20 +2982,30 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
       {/* Content Blocks */}
       <div className="bg-card rounded-2xl border border-border/50 shadow-card p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-dm font-bold text-base text-foreground">
-            🧩 Blocs de contenu
-          </h3>
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+              <Layers className="w-4.5 h-4.5" />
+            </div>
+            <div>
+              <h3 className="font-dm font-bold text-base text-foreground leading-tight">
+                Blocs de contenu
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                {blocks.length} bloc{blocks.length > 1 ? "s" : ""} configuré{blocks.length > 1 ? "s" : ""}
+              </p>
+            </div>
+          </div>
           <Button
             size="sm"
             onClick={() => setShowBlockModal(true)}
-            className="gradient-cta text-primary-foreground rounded-xl gap-1"
+            className="gradient-cta text-primary-foreground rounded-xl gap-1.5 font-bold shadow-xs"
           >
-            <Plus className="w-4 h-4" /> Ajouter
+            <Plus className="w-4 h-4" /> Ajouter un bloc
           </Button>
         </div>
         <p className="text-xs text-muted-foreground mb-4">
-          Enrichis ta page avec des blocs multimédia : vidéos, musique,
-          formulaires, réseaux sociaux...
+          Enrichis ton portfolio avec des blocs interactifs : vidéos, musique,
+          articles, formulaires, WhatsApp, avis clients...
         </p>
 
         {blocksLoading ? (
@@ -2664,80 +3013,113 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
             <Loader2 className="w-5 h-5 animate-spin text-primary" />
           </div>
         ) : blocks.length === 0 ? (
-          <div className="text-center py-10 border-2 border-dashed border-border rounded-2xl">
-            <div className="text-3xl mb-2">🧩</div>
-            <p className="font-medium text-foreground text-sm">
+          <div className="text-center py-10 border-2 border-dashed border-border/70 rounded-2xl bg-secondary/20">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-3">
+              <Sparkles className="w-6 h-6" />
+            </div>
+            <p className="font-semibold text-foreground text-sm">
               Aucun bloc pour l'instant
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Clique sur "Ajouter" pour enrichir ta page
+            <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
+              Clique sur « Ajouter un bloc » pour personnaliser ta page avec du contenu riche.
             </p>
             <Button
               size="sm"
               onClick={() => setShowBlockModal(true)}
-              className="mt-3 gradient-cta text-primary-foreground rounded-xl gap-1"
+              className="mt-4 gradient-cta text-primary-foreground rounded-xl gap-1.5 font-bold"
             >
-              <Plus className="w-4 h-4" /> Ajouter un bloc
+              <Plus className="w-4 h-4" /> Ajouter mon premier bloc
             </Button>
           </div>
         ) : (
-          <div className="space-y-1.5 max-h-[280px] overflow-y-auto pr-1 rounded-xl">
+          <div className="space-y-2">
             {blocks.map((block, idx) => {
               const def = BLOCK_TYPES.find((b) => b.type === block.type);
+              const c = (block.content || {}) as Record<string, unknown>;
+              const blockDisplayTitle =
+                block.title ||
+                (c.text as string) ||
+                (c.name as string) ||
+                (c.button_text as string) ||
+                def?.label ||
+                "Bloc";
               return (
                 <div
                   key={block.id}
-                  className={`flex items-center gap-2 px-2 py-1.5 rounded-xl border transition-all ${block.is_active ? "bg-secondary/30 border-border/50" : "bg-muted/20 border-border/30 opacity-60"}`}
+                  onClick={() => setEditingBlock(block)}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer hover:border-primary/40 hover:shadow-xs ${
+                    block.is_active
+                      ? "bg-secondary/30 border-border/60"
+                      : "bg-muted/20 border-border/30 opacity-60"
+                  }`}
                 >
-                  <GripVertical className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0" />
-                  <div className="w-7 h-7 rounded-lg bg-card border border-border flex items-center justify-center flex-shrink-0">
+                  <GripVertical className="w-4 h-4 text-muted-foreground/40 flex-shrink-0" />
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${def?.iconBg || "bg-card border border-border"}`}
+                  >
                     <BlockPreviewIcon type={block.type} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-foreground truncate">
-                      {block.title || def?.label}
+                    <p className="text-xs font-bold text-foreground truncate">
+                      {blockDisplayTitle}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      {def?.label}
                     </p>
                   </div>
-                  <div className="flex items-center gap-0.5 flex-shrink-0">
+                  <div
+                    className="flex items-center gap-1 flex-shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
+                      type="button"
                       onClick={() => moveBlock(block.id, "up")}
                       disabled={idx === 0}
-                      className="p-1 rounded hover:bg-secondary text-muted-foreground disabled:opacity-30"
+                      className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground disabled:opacity-30 transition-colors"
+                      title="Monter"
                     >
-                      <ChevronUp className="w-3 h-3" />
+                      <ChevronUp className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => moveBlock(block.id, "down")}
                       disabled={idx === blocks.length - 1}
-                      className="p-1 rounded hover:bg-secondary text-muted-foreground disabled:opacity-30"
+                      className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground disabled:opacity-30 transition-colors"
+                      title="Descendre"
                     >
-                      <ChevronDown className="w-3 h-3" />
+                      <ChevronDown className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => toggleBlock(block)}
-                      className={`relative rounded-full transition-colors ${block.is_active ? "bg-primary" : "bg-muted"}`}
-                      style={{ width: 26, height: 14 }}
+                      className={`relative rounded-full transition-colors mx-0.5 ${block.is_active ? "bg-primary" : "bg-muted"}`}
+                      style={{ width: 30, height: 17 }}
+                      title={block.is_active ? "Désactiver" : "Activer"}
                     >
                       <span
-                        className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all"
-                        style={{ left: block.is_active ? 11 : 2 }}
+                        className="absolute top-0.5 w-3.5 h-3.5 bg-white rounded-full shadow transition-all"
+                        style={{ left: block.is_active ? 14 : 2 }}
                       />
                     </button>
                     <button
+                      type="button"
                       onClick={() => setEditingBlock(block)}
-                      className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-primary transition-colors"
+                      className="p-1.5 rounded-lg hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
+                      title="Modifier"
                     >
-                      <Edit2 className="w-3 h-3" />
+                      <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => deleteBlock(block.id)}
                       disabled={deletingBlockId === block.id}
-                      className="p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                      className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                      title="Supprimer"
                     >
                       {deletingBlockId === block.id ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       )}
                     </button>
                   </div>

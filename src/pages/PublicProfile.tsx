@@ -419,12 +419,14 @@ function PageBlockRenderer({
   const c = block.content;
 
   switch (block.type) {
-    case "heading":
+    case "heading": {
+      const headingText = (c.text as string) || block.title;
+      if (!headingText && !c.subtitle) return null;
       return (
         <div className="text-center py-2">
-          {c.text && (
+          {headingText && (
             <p className="font-dm font-bold text-xl text-foreground">
-              {c.text as string}
+              {headingText}
             </p>
           )}
           {c.subtitle && (
@@ -434,6 +436,7 @@ function PageBlockRenderer({
           )}
         </div>
       );
+    }
 
     case "social_icons":
       return <SocialIconsBlock content={c} />;
@@ -447,19 +450,28 @@ function PageBlockRenderer({
       );
     }
 
-    case "text":
+    case "text": {
+      const bodyText = (c.text as string) || "";
+      if (!bodyText && !block.title) return null;
       return (
         <div className="bg-card rounded-2xl border border-border/50 p-4">
-          {block.title && (
+          {block.title && block.title !== bodyText && (
             <p className="font-dm font-semibold text-sm text-foreground mb-2">
               {block.title}
             </p>
           )}
-          <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">
-            {c.text as string}
-          </p>
+          {bodyText ? (
+            <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">
+              {bodyText}
+            </p>
+          ) : (
+            <p className="text-sm font-medium text-foreground">
+              {block.title}
+            </p>
+          )}
         </div>
       );
+    }
 
     case "form":
       return <ContactFormBlock block={block} profilePlan={profilePlan} />;
@@ -1226,7 +1238,9 @@ function TipJarBlock({
 // ─── Font mapping ─────────────────────────────────────────────────────────────
 
 const FONT_MAP: Record<string, string> = {
-  inter: "'Inter', sans-serif",
+  jakarta: "'Plus Jakarta Sans', sans-serif",
+  outfit: "'Outfit', sans-serif",
+  inter: "'Plus Jakarta Sans', 'Inter', sans-serif",
   dm: "'DM Sans', sans-serif",
   "dm-sans": "'DM Sans', sans-serif",
   mono: "'JetBrains Mono', 'Fira Code', monospace",
@@ -1235,9 +1249,9 @@ const FONT_MAP: Record<string, string> = {
   poppins: "'Poppins', sans-serif",
   space: "'Space Grotesk', sans-serif",
   "space-grotesk": "'Space Grotesk', sans-serif",
-  cabinet: "'Cabinet Grotesk', 'DM Sans', sans-serif",
+  cabinet: "'Outfit', 'Cabinet Grotesk', 'DM Sans', sans-serif",
   lora: "'Lora', serif",
-  satoshi: "'Satoshi', 'DM Sans', sans-serif",
+  satoshi: "'Plus Jakarta Sans', 'Satoshi', 'DM Sans', sans-serif",
 };
 
 const BUTTON_STYLES: Record<string, string> = {
@@ -1976,11 +1990,28 @@ const PublicProfile = () => {
                 </div>
               )}
 
-            {/* Store Items */}
-            {storeItems.length > 0 &&
-              (profile.plan === "starter" ||
-                profile.plan === "premium" ||
-                profile.plan === "business") && (
+            {/* Store Items (deduplicated from shop_item blocks) */}
+            {(() => {
+              const blockStoreIds = new Set(
+                blocks
+                  .filter((b) => b.type === "shop_item" && b.is_active)
+                  .map((b) => (b.content as any)?.store_item_id)
+                  .filter(Boolean),
+              );
+              const standaloneStoreItems = storeItems.filter(
+                (item) => !blockStoreIds.has(item.id),
+              );
+              if (
+                standaloneStoreItems.length === 0 ||
+                !(
+                  profile.plan === "starter" ||
+                  profile.plan === "premium" ||
+                  profile.plan === "business"
+                )
+              ) {
+                return null;
+              }
+              return (
                 <div className="space-y-3 mt-4">
                   <div className="flex items-center gap-2 px-1">
                     <ShoppingBag className="w-4 h-4 text-primary" />
@@ -1989,7 +2020,7 @@ const PublicProfile = () => {
                     </h3>
                   </div>
                   <div className="grid grid-cols-1 gap-3">
-                    {storeItems.map((item) => {
+                    {standaloneStoreItems.map((item) => {
                       const clientPrice = Math.round(item.price * 1.03);
                       const typeIcon =
                         item.item_type === "service" ? (
@@ -2072,7 +2103,8 @@ const PublicProfile = () => {
                     })}
                   </div>
                 </div>
-              )}
+              );
+            })()}
           </div>
 
           {/* QR & Share Modal */}

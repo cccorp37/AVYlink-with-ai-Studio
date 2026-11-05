@@ -66,20 +66,27 @@ export function DashboardTopbar({ profile, title, onMobileMenuOpen }: Props) {
         >
           <ArrowLeft className="w-4 h-4" />
         </motion.button>
-        {/* Mobile logo */}
-        <div className="flex md:hidden items-center gap-2">
+        {/* Mobile logo + section title */}
+        <div className="flex md:hidden items-center gap-2 min-w-0">
           <img
             src="/icon-192.jpg"
             alt="AvyLink"
-            className="w-8 h-8 rounded-xl object-cover shadow-sm"
+            className="w-8 h-8 rounded-xl object-cover shadow-sm flex-shrink-0"
           />
-          <span className="font-dm font-bold text-base text-foreground">
-            Avy<span className="text-gradient">Link</span>
-          </span>
+          <div className="min-w-0">
+            <p className="font-dm font-bold text-sm text-foreground leading-tight truncate">
+              {title}
+            </p>
+            <p className="text-[10px] text-muted-foreground leading-none truncate">
+              {profile?.username ? `@${profile.username}` : "AvyLink"}
+            </p>
+          </div>
         </div>
         <div className="hidden md:block">
           <h1 className="font-dm font-bold text-lg text-foreground">{title}</h1>
-          <p className="text-xs text-muted-foreground -mt-0.5">Dashboard</p>
+          <p className="text-xs text-muted-foreground -mt-0.5">
+            {profile?.username ? `avylink.app/u/${profile.username}` : "Dashboard"}
+          </p>
         </div>
       </div>
 
@@ -225,13 +232,23 @@ export function DashboardTopbar({ profile, title, onMobileMenuOpen }: Props) {
         </div>
 
         {/* Avatar */}
-        <motion.div
+        <motion.button
           whileHover={{ scale: 1.05 }}
-          className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center text-primary-foreground text-sm font-bold cursor-pointer shadow-sm"
-          title={user?.email}
+          whileTap={{ scale: 0.95 }}
+          onClick={() => navigate("/dashboard/page")}
+          className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center text-primary-foreground text-sm font-bold cursor-pointer shadow-sm overflow-hidden border border-border/50"
+          title="Modifier mon profil"
         >
-          {(profile?.display_name || user?.email || "U")[0].toUpperCase()}
-        </motion.div>
+          {profile?.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={profile.display_name || "Profil"}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            (profile?.display_name || user?.email || "U")[0].toUpperCase()
+          )}
+        </motion.button>
       </div>
     </header>
   );

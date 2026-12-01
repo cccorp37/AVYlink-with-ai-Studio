@@ -4,7 +4,6 @@ import {
   Loader2,
   LogOut,
   Trash2,
-  Shield,
   Bell,
   Globe,
   ChevronRight,
@@ -16,22 +15,23 @@ import {
   Wallet,
   MessageSquare,
   ExternalLink,
-  Lock,
   Sun,
   Moon,
-  Lightbulb,
   BookOpen,
   Download,
   Palette,
+  ArrowLeft,
+  Headphones,
+  Check,
+  AlertTriangle,
+  UserCircle2,
 } from "lucide-react";
 import { firestoreDB as supabase } from "@/lib/db";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { useLanguage } from "@/hooks/useLanguage";
 import type { Tables } from "@/lib/types";
@@ -47,19 +47,6 @@ interface Props {
 
 type SubPage = null | "advanced" | "messages" | "wallet" | "domain";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.08,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
-
 export default function DashboardSettings({ profile, onUpdate }: Props) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -67,6 +54,7 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
   const { theme, setTheme } = useTheme();
   const { lang, setLang } = useLanguage();
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [notifs, setNotifs] = useState(() => {
     try {
       const saved = localStorage.getItem("avylink_notifs");
@@ -83,29 +71,37 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
     localStorage.setItem("avylink_notifs", JSON.stringify(notifs));
   }, [notifs]);
 
+  const [customDomain, setCustomDomain] = useState(
+    ((profile as Record<string, unknown> | null)?.custom_domain as string) || "",
+  );
+  const [savingDomain, setSavingDomain] = useState(false);
+
+  useEffect(() => {
+    setCustomDomain(
+      ((profile as Record<string, unknown> | null)?.custom_domain as string) ||
+        "",
+    );
+  }, [profile]);
+
   const handleSignOut = async () => {
     await signOut();
     navigate("/");
-    toast({ title: "À bientôt ! 👋" });
+    toast({ title: "Déconnexion réussie" });
   };
 
   const handleSaveNotifs = async () => {
     setSaving(true);
-    await new Promise((r) => setTimeout(r, 600));
+    localStorage.setItem("avylink_notifs", JSON.stringify(notifs));
+    await new Promise((r) => setTimeout(r, 350));
     setSaving(false);
-    toast({ title: "✅ Préférences sauvegardées" });
+    toast({ title: "Préférences enregistrées" });
   };
-
-  const [customDomain, setCustomDomain] = useState(
-    ((profile as any)?.custom_domain as string) || "",
-  );
-  const [savingDomain, setSavingDomain] = useState(false);
 
   const handleSaveDomain = async () => {
     if (!profile) return;
     if (profile.plan === "free" || profile.plan === "starter") {
       toast({
-        title: "Plan Premium Requis 👑",
+        title: "Plan Premium requis",
         description: "Le domaine personnalisé est inclus dès le plan Premium.",
         variant: "destructive",
       });
@@ -119,17 +115,31 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
       .replace(/^https?:\/\//, "")
       .replace(/\/.*$/, "");
     setCustomDomain(cleaned);
-    await onUpdate({ custom_domain: cleaned } as any);
-    await supabase
-      .from("profiles")
-      .update({ custom_domain: cleaned } as any)
-      .eq("id", profile.id);
+    await onUpdate({ custom_domain: cleaned } as Partial<Profile>);
     setSavingDomain(false);
     toast({
-      title: "✅ Domaine personnalisé enregistré !",
+      title: "Domaine personnalisé enregistré",
       description: cleaned
         ? `${cleaned} est lié à votre profil.`
         : "Domaine supprimé.",
+    });
+  };
+
+  const handleRequestDeletion = async () => {
+    if (!profile || !user) return;
+    await supabase.from("support_tickets").insert({
+      user_id: user.id,
+      subject: `Demande de suppression de compte (@${profile.username})`,
+      category: "account",
+      priority: "high",
+      message: `L'utilisateur ${user.email} (@${profile.username}) a demandé la suppression définitive de son compte depuis les paramètres.`,
+      status: "open",
+    });
+    setConfirmDelete(false);
+    toast({
+      title: "Demande enregistrée",
+      description:
+        "Un ticket de suppression prioritaire a été transmis au support.",
     });
   };
 
@@ -141,6 +151,7 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
         onBack={() => setSubPage(null)}
       />
     );
+
   if (subPage === "messages")
     return (
       <DashboardFormMessages
@@ -148,123 +159,145 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
         onBack={() => setSubPage(null)}
       />
     );
+
   if (subPage === "domain")
     return (
       <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-5">
         <button
+          type="button"
           onClick={() => setSubPage(null)}
-          className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
+          className="inline-flex items-center gap-2 text-xs font-medium text-light-primary dark:text-dark-primary hover:underline"
         >
-          ← Retour aux réglages
+          <ArrowLeft className="w-4 h-4" /> Retour aux paramètres du compte
         </button>
-        <div className="bg-card rounded-2xl border border-border/50 p-5 shadow-card space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
-              <Globe className="w-5 h-5" />
+
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  Domaine personnalisé
+                </h2>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Connectez votre propre nom de domaine (ex: liens.monentreprise.com)
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="font-dm font-bold text-lg text-foreground">
-                Gestion de domaine personnalisé
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Connecte ton propre nom de domaine (ex: liens.monentreprise.com)
-              </p>
-            </div>
+            <span className="font-mono text-[11px] font-medium text-light-primary">
+              PRO
+            </span>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground block">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface block">
               Nom de domaine
             </label>
             <Input
               value={customDomain}
               onChange={(e) => setCustomDomain(e.target.value)}
               placeholder="liens.monsite.com"
-              className="rounded-xl"
+              className="rounded-lg font-mono text-sm border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface"
             />
           </div>
 
-          <div className="rounded-xl bg-secondary/50 border border-border/50 p-4 space-y-2 text-xs">
-            <p className="font-bold text-foreground">
-              Configuration DNS (Enregistrement CNAME) :
+          <div className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant p-4 space-y-2.5 text-xs">
+            <p className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Configuration DNS (Enregistrement CNAME)
             </p>
-            <div className="grid grid-cols-3 gap-2 font-mono bg-background p-2.5 rounded-lg border border-border/40">
+            <div className="grid grid-cols-3 gap-2 font-mono bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant">
               <div>
-                <span className="text-muted-foreground block text-[10px]">Type</span>
-                <strong>CNAME</strong>
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant block text-[10px]">
+                  Type
+                </span>
+                <strong className="text-light-on-surface dark:text-dark-on-surface">
+                  CNAME
+                </strong>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[10px]">Hôte</span>
-                <strong>liens (ou @)</strong>
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant block text-[10px]">
+                  Hôte
+                </span>
+                <strong className="text-light-on-surface dark:text-dark-on-surface">
+                  liens (ou @)
+                </strong>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[10px]">Cible</span>
-                <strong>cname.avylink.app</strong>
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant block text-[10px]">
+                  Cible
+                </span>
+                <strong className="text-light-primary dark:text-dark-primary">
+                  cname.avylink.app
+                </strong>
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Une fois l'enregistrement DNS ajouté chez ton hébergeur (OVH, Namecheap, Cloudflare), sauvegarde ton domaine ci-dessous. Le certificat SSL HTTPS est généré automatiquement.
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+              Une fois l&apos;enregistrement DNS ajouté chez votre hébergeur (OVH, Namecheap, Cloudflare), enregistrez le domaine ci-dessous. Le certificat SSL HTTPS est généré automatiquement.
             </p>
           </div>
 
-          <Button
+          <button
+            type="button"
             onClick={handleSaveDomain}
             disabled={savingDomain}
-            className="w-full gradient-cta text-primary-foreground rounded-xl font-bold"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {savingDomain ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Save className="w-4 h-4 mr-2" />
+              <Save className="w-4 h-4" />
             )}
             Enregistrer le domaine
-          </Button>
+          </button>
         </div>
       </div>
     );
 
   const generalItems = [
     {
+      icon: UserCircle2,
+      label: "Paramètres du profil",
+      desc: "Photo, bannière de couverture, nom, bio et lien personnel",
+      onClick: () => navigate("/dashboard/profil"),
+    },
+    {
       icon: Palette,
-      label: "Apparence & Thème de la page",
-      desc: "Thèmes, modèles 1-clic, boutons, polices",
+      label: "Apparence & personnalisation du portfolio",
+      desc: "Couleurs, polices, mise en page, cartes et arrière-plan",
       onClick: () => navigate("/dashboard/apparence"),
-      gradient: "from-pink-500/20 to-rose-500/10",
     },
     {
       icon: Globe,
-      label: "Gestion de domaine",
-      desc: "Connecte ton propre domaine",
+      label: "Configuration DNS / Domaine",
+      desc: "Guide CNAME et certificat SSL",
       onClick: () => setSubPage("domain"),
-      gradient: "from-blue-500/20 to-cyan-500/10",
     },
     {
       icon: MessageSquare,
-      label: "Mes messages de formulaire",
-      desc: "Voir les soumissions reçues",
+      label: "Messages de formulaire",
+      desc: "Consulter les soumissions reçues",
       onClick: () => setSubPage("messages"),
-      gradient: "from-green-500/20 to-emerald-500/10",
     },
     {
       icon: Wallet,
       label: "Mon portefeuille",
-      desc: "Revenus et transactions",
+      desc: "Revenus et retraits Mobile Money",
       onClick: () => navigate("/dashboard/portefeuille"),
-      gradient: "from-amber-500/20 to-orange-500/10",
     },
     {
       icon: Settings2,
-      label: "Réglages avancés",
-      desc: "SEO, Analytics, Pixel",
+      label: "Réglages avancés (SEO & Pixels)",
+      desc: "Balises SEO, Google Analytics, Pixels publicitaires",
       onClick: () => setSubPage("advanced"),
-      gradient: "from-purple-500/20 to-violet-500/10",
     },
   ];
 
   const contactItems = [
     {
       icon: BookOpen,
-      label: "Comment utiliser AvyLink",
+      label: "Guide d'utilisation AvyLink",
       onClick: () => navigate("/dashboard/aide"),
     },
     {
@@ -273,492 +306,435 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
       onClick: () => navigate("/dashboard/aide"),
     },
     {
-      icon: MessageSquare,
+      icon: Headphones,
       label: "Contacter le support",
       onClick: () => navigate("/dashboard/support"),
     },
     {
       icon: Mail,
-      label: "Envoyez-nous un email",
+      label: "Envoyer un email au support",
       href: "mailto:avydigitalbusiness@gmail.com",
     },
     {
       icon: Facebook,
-      label: "Suis nous sur Facebook",
+      label: "AvyLink sur Facebook",
       href: "https://facebook.com",
     },
     {
       icon: Instagram,
-      label: "Suis nous sur Instagram",
+      label: "AvyLink sur Instagram",
       href: "https://instagram.com",
     },
   ];
 
+  const initial = (profile?.display_name || user?.email || "U")[0].toUpperCase();
+  const planLabel = profile?.plan ? `Plan ${profile.plan}` : "Plan Gratuit";
+
   return (
-    <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-5">
-      {/* Profile card */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-4 mb-4 relative z-10">
-          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary to-primary/70 flex items-center justify-center text-primary-foreground text-xl font-bold shadow-lg flex-shrink-0">
-            {(profile?.display_name || user?.email || "U")[0].toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-dm font-bold text-base text-foreground truncate">
-              {profile?.display_name || "Mon profil"}
-            </p>
-            <p className="text-sm text-muted-foreground truncate">
-              {user?.email}
-            </p>
-          </div>
-          <button
-            onClick={() => navigate("/dashboard/page")}
-            className="p-2 rounded-xl hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="flex gap-3 relative z-10">
-          <button
-            onClick={() => navigate("/dashboard/page")}
-            className="flex-1 py-2 px-4 rounded-xl border border-border/50 text-sm font-medium text-foreground hover:bg-secondary transition-colors backdrop-blur-sm"
-          >
-            Gérer son compte
-          </button>
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate("/dashboard/abonnement")}
-            className="flex-1 py-2 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 text-sm font-bold transition-colors flex items-center justify-center gap-1 shadow-lg"
-          >
-            Améliorer 👑
-          </motion.button>
-        </div>
-      </motion.div>
-
-      {/* Account */}
-      <motion.div
-        custom={1}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Shield className="w-4 h-4 text-primary" />
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Compte
-          </h3>
-        </div>
-        <div className="space-y-3">
-          <div>
-            <label className="text-sm font-medium text-foreground mb-1 block">
-              Email
-            </label>
-            <Input
-              value={user?.email || ""}
-              readOnly
-              className="rounded-xl bg-muted/30 text-muted-foreground cursor-not-allowed border-border/50"
-            />
-            <p className="text-xs text-muted-foreground mt-1">
-              L'email ne peut pas être modifié ici.
-            </p>
-          </div>
-          <div>
-            <label className="text-sm font-medium text-foreground mb-1 block">
-              Plan actuel
-            </label>
-            <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border/50 bg-muted/20 backdrop-blur-sm">
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${profile?.plan === "free" ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground"}`}
-              >
-                {profile?.plan || "free"}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {profile?.plan === "free"
-                  ? "Plan gratuit — fonctionnalités de base"
-                  : "Accès abonné actif"}
-              </span>
-              {profile?.plan !== "business" && (
-                <button
-                  onClick={() => navigate("/dashboard/abonnement")}
-                  className="ml-auto text-xs font-semibold text-primary hover:underline"
-                >
-                  Upgrader →
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Général */}
-      <motion.div
-        custom={2}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm overflow-hidden"
-      >
-        <div className="px-5 py-3 border-b border-border/50">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Général
+    <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-6 pb-20 md:pb-8">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div>
+          <h2 className="text-lg font-semibold text-light-on-surface dark:text-dark-on-surface">
+            Paramètres du compte
+          </h2>
+          <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+            Profil actif, domaine personnalisé et préférences de l&apos;espace
           </p>
         </div>
-        {generalItems.map((item, idx) => (
-          <motion.button
-            key={item.label}
-            onClick={item.onClick}
-            whileHover={{
-              x: 4,
-              backgroundColor: "hsl(var(--secondary) / 0.6)",
-            }}
-            transition={{ duration: 0.15 }}
-            className="w-full flex items-center gap-4 px-5 py-4 transition-colors border-b border-border/30 last:border-0"
-          >
-            <div
-              className={`w-9 h-9 rounded-xl bg-gradient-to-br ${item.gradient} flex items-center justify-center flex-shrink-0`}
-            >
-              <item.icon className="w-4 h-4 text-primary" />
-            </div>
-            <div className="flex-1 text-left min-w-0">
-              <p className="text-sm font-medium text-foreground">
-                {item.label}
-              </p>
-              <p className="text-xs text-muted-foreground">{item.desc}</p>
-            </div>
-            <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-          </motion.button>
-        ))}
-      </motion.div>
-
-      {/* Notifications */}
-      <motion.div
-        custom={3}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Bell className="w-4 h-4 text-primary" />
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Notifications
-          </h3>
-        </div>
-        <div className="space-y-3">
-          {[
-            {
-              key: "newVisitor",
-              label: "Nouveau visiteur",
-              desc: "Quand quelqu'un visite ton profil",
-            },
-            {
-              key: "weeklyReport",
-              label: "Rapport hebdomadaire",
-              desc: "Résumé de tes stats chaque semaine",
-            },
-            {
-              key: "tips",
-              label: "Conseils & astuces",
-              desc: "Recommandations pour booster ton profil",
-            },
-          ].map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center justify-between py-2"
-            >
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {item.label}
-                </p>
-                <p className="text-xs text-muted-foreground">{item.desc}</p>
-              </div>
-              <motion.button
-                whileTap={{ scale: 0.9 }}
-                onClick={() =>
-                  setNotifs((n) => ({
-                    ...n,
-                    [item.key]: !n[item.key as keyof typeof n],
-                  }))
-                }
-                className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${notifs[item.key as keyof typeof notifs] ? "bg-primary" : "bg-muted"}`}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                  className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-md ${notifs[item.key as keyof typeof notifs] ? "left-6" : "left-1"}`}
-                />
-              </motion.button>
-            </div>
-          ))}
-        </div>
-        <Button
+        <button
+          type="button"
           onClick={handleSaveNotifs}
           disabled={saving}
-          size="sm"
-          className="mt-4 bg-primary text-primary-foreground rounded-xl hover:opacity-90"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors shrink-0 disabled:opacity-60"
         >
           {saving ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
           ) : (
-            <Save className="w-3.5 h-3.5 mr-1" />
+            <Check className="w-3.5 h-3.5" />
           )}
-          Sauvegarder
-        </Button>
-      </motion.div>
+          Enregistrer
+        </button>
+      </div>
 
-      {/* Theme */}
-      <motion.div
-        custom={4}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            {theme === "dark" ? (
-              <Moon className="w-4 h-4 text-primary" />
-            ) : (
-              <Sun className="w-4 h-4 text-primary" />
-            )}
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Apparence (mode clair / sombre)
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { id: "light", label: "Mode clair", icon: Sun },
-            { id: "dark", label: "Mode sombre", icon: Moon },
-          ].map((t) => (
-            <motion.button
-              key={t.id}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                setTheme(t.id);
-                toast({ title: `${t.label} activé` });
-              }}
-              className={`py-3 px-3 rounded-xl border text-sm font-medium transition-all flex items-center justify-center gap-2 ${theme === t.id ? "border-primary bg-primary/5 text-primary shadow-sm" : "border-border/50 text-muted-foreground hover:border-primary/40"}`}
-            >
-              <t.icon className="w-4 h-4" />
-              {t.label}
-            </motion.button>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Language */}
-      <motion.div
-        custom={5}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Globe className="w-4 h-4 text-primary" />
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Langue
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {(
-            [
-              { id: "fr", label: "🇫🇷 Français" },
-              { id: "en", label: "🇬🇧 English" },
-            ] as const
-          ).map((l) => (
-            <motion.button
-              key={l.id}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => {
-                setLang(l.id);
-                toast({
-                  title:
-                    l.id === "fr" ? "Langue : Français" : "Language: English",
-                });
-              }}
-              className={`py-2.5 px-3 rounded-xl border text-sm font-medium transition-all ${lang === l.id ? "border-primary bg-primary/5 text-primary shadow-sm" : "border-border/50 text-muted-foreground hover:border-primary/40"}`}
-            >
-              {l.label}
-            </motion.button>
-          ))}
-        </div>
-      </motion.div>
-
-      {/* Application Install */}
-      <motion.div
-        custom={6}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-primary/20 shadow-sm p-5 bg-gradient-to-br from-primary/5 to-transparent"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <Download className="w-5 h-5 text-primary" />
+      {/* Identity & Direct Link to Profile Settings */}
+      <section className="p-4 sm:p-5 rounded-xl bg-obsidian text-on-obsidian flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          {profile?.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={profile.display_name || "Profil"}
+              className="w-12 h-12 rounded-lg object-cover border border-white/20 shrink-0"
+            />
+          ) : (
+            <div className="w-12 h-12 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center text-lg font-semibold shrink-0">
+              {initial}
             </div>
-            <div>
-              <h3 className="font-dm font-bold text-base text-foreground">
-                Installer AvyLink
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Accédez rapidement depuis votre écran d'accueil
+          )}
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-on-obsidian truncate">
+              {profile?.display_name || "Mon profil"}
+            </h3>
+            <p className="font-mono text-xs text-obsidian-muted truncate">
+              {user?.email} · {planLabel}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard/profil")}
+            className="px-3.5 py-2 rounded-lg bg-light-primary text-light-on-primary text-xs font-medium hover:bg-light-primary-container transition-colors"
+          >
+            Modifier le profil
+          </button>
+          {profile?.plan !== "business" && (
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/abonnement")}
+              className="px-3.5 py-2 rounded-lg bg-dark-surface-container-low text-on-obsidian text-xs font-medium hover:bg-dark-surface-container transition-colors border border-dark-outline-variant/60"
+            >
+              Abonnement
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Studio & Profile Shortcuts */}
+      <section className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+          Profil &amp; Studio
+        </h3>
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant overflow-hidden">
+          {generalItems.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.onClick}
+              className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <item.icon className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface truncate">
+                    {item.label}
+                  </p>
+                  <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Custom Domain Inline Card */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+            Domaine personnalisé
+          </h3>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSubPage("domain")}
+              className="text-xs font-medium text-light-primary dark:text-dark-primary hover:underline"
+            >
+              Guide DNS
+            </button>
+            <span className="font-mono text-[11px] text-light-on-surface-variant">
+              PRO
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Input
+            id="custom-domain"
+            type="text"
+            value={customDomain}
+            onChange={(e) => setCustomDomain(e.target.value)}
+            placeholder="liens.monsite.com"
+            className="flex-1 min-w-0 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest font-mono text-xs sm:text-sm"
+          />
+          <button
+            type="button"
+            onClick={handleSaveDomain}
+            disabled={savingDomain}
+            className="px-4 py-2 rounded-lg bg-light-primary text-light-on-primary text-xs font-medium shrink-0 hover:bg-light-primary-container transition-colors disabled:opacity-60"
+          >
+            {savingDomain ? "..." : "Enregistrer"}
+          </button>
+        </div>
+      </section>
+
+      {/* Preferences: Theme & Language */}
+      <section className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+          Préférences d&apos;affichage
+        </h3>
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant">
+          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
+              Thème de l&apos;interface
+            </span>
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low">
+              {[
+                { id: "light", label: "Clair", Icon: Sun },
+                { id: "dark", label: "Sombre", Icon: Moon },
+              ].map((t) => {
+                const active = theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setTheme(t.id);
+                      toast({ title: `Mode ${t.label.toLowerCase()} activé` });
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                      active
+                        ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface shadow-sm"
+                        : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+                    }`}
+                  >
+                    <t.Icon className="w-3.5 h-3.5" />
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
+              Langue
+            </span>
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low">
+              {(
+                [
+                  { id: "fr", label: "Français" },
+                  { id: "en", label: "English" },
+                ] as const
+              ).map((l) => {
+                const active = lang === l.id;
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => {
+                      setLang(l.id);
+                      toast({
+                        title:
+                          l.id === "fr"
+                            ? "Langue : Français"
+                            : "Language: English",
+                      });
+                    }}
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                      active
+                        ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-primary dark:text-dark-primary shadow-sm"
+                        : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Notifications */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+            Notifications
+          </h3>
+          <span className="inline-flex items-center gap-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <Bell className="w-3.5 h-3.5" /> Alertes
+          </span>
+        </div>
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant">
+          {[
+            {
+              key: "newVisitor" as const,
+              label: "Ventes, pourboires & visiteurs",
+              desc: "Alerte lors d'une nouvelle activité",
+            },
+            {
+              key: "weeklyReport" as const,
+              label: "Rapport hebdomadaire",
+              desc: "Résumé des vues et clics chaque semaine",
+            },
+            {
+              key: "tips" as const,
+              label: "Recommandations",
+              desc: "Suggestions pour optimiser votre portfolio",
+            },
+          ].map((item) => {
+            const enabled = Boolean(notifs[item.key]);
+            return (
+              <div
+                key={item.key}
+                className="p-3.5 sm:p-4 flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
+                    {item.label}
+                  </p>
+                  <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {item.desc}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled}
+                  aria-label={item.label}
+                  onClick={() =>
+                    setNotifs((n: Record<string, boolean>) => ({
+                      ...n,
+                      [item.key]: !n[item.key],
+                    }))
+                  }
+                  className={`w-10 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+                    enabled
+                      ? "bg-light-primary justify-end"
+                      : "bg-light-surface-container dark:bg-dark-surface-container justify-start"
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-light-on-primary shadow-sm" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* PWA Install Card */}
+      <section className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary flex items-center justify-center shrink-0">
+            <Download className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Application mobile (PWA)
+            </h3>
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              Installez AvyLink directement sur votre écran d&apos;accueil
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate("/install")}
+          className="px-3.5 py-2 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-medium shrink-0 transition-colors"
+        >
+          Installer
+        </button>
+      </section>
+
+      {/* Assistance & Useful Links */}
+      <section className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+          Assistance &amp; liens utiles
+        </h3>
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant overflow-hidden">
+          {contactItems.map((item) => {
+            const inner = (
+              <>
+                <div className="flex items-center gap-3 min-w-0">
+                  <item.icon className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" />
+                  <span className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface truncate">
+                    {item.label}
+                  </span>
+                </div>
+                {"href" in item && item.href ? (
+                  <ExternalLink className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />
+                )}
+              </>
+            );
+            if ("onClick" in item && item.onClick) {
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onClick}
+                  className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors text-left"
+                >
+                  {inner}
+                </button>
+              );
+            }
+            return (
+              <a
+                key={item.label}
+                href={item.href}
+                target={item.href?.startsWith("http") ? "_blank" : undefined}
+                rel="noopener noreferrer"
+                className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors"
+              >
+                {inner}
+              </a>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Account Actions */}
+      <section className="flex flex-col gap-2.5 pt-2">
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="w-full py-2.5 px-5 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface text-xs sm:text-sm font-medium hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors inline-flex items-center justify-center gap-2"
+        >
+          <LogOut className="w-4 h-4" />
+          Se déconnecter
+        </button>
+
+        {!confirmDelete ? (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="w-full py-2.5 px-5 rounded-lg border border-rose-accent/30 bg-rose-soft/40 text-light-error text-xs sm:text-sm font-medium hover:bg-rose-soft/70 transition-colors inline-flex items-center justify-center gap-2"
+          >
+            <Trash2 className="w-4 h-4" />
+            Supprimer mon compte
+          </button>
+        ) : (
+          <div className="rounded-xl bg-rose-soft/70 border border-light-error/30 p-4 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-light-error shrink-0 mt-0.5" />
+              <p className="text-xs text-light-error font-medium leading-relaxed">
+                Confirmer la demande de suppression définitive de votre compte et de toutes vos pages AvyLink ?
               </p>
             </div>
-          </div>
-          <Button
-            onClick={() => (window.location.href = "/install")}
-            className="rounded-xl gradient-cta text-white"
-          >
-            Installer
-          </Button>
-        </div>
-      </motion.div>
-
-      {/* Astuce du jour */}
-      <motion.div
-        custom={6}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-4 flex items-start gap-3"
-      >
-        <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center flex-shrink-0">
-          <Lightbulb className="w-4 h-4 text-amber-600" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-1">
-            Astuce du jour
-          </p>
-          <p className="text-sm text-foreground leading-snug">
-            {
-              [
-                "Mets ton lien le plus important en premier.",
-                "Une bannière 1200×400 booste le taux de clic.",
-                "Active le badge Verified pour gagner en crédibilité.",
-                "Crée plusieurs pages pour séparer projets perso et pro.",
-                "Partage ta page AvyLink en bio Instagram & TikTok.",
-              ][new Date().getDate() % 5]
-            }
-          </p>
-        </div>
-      </motion.div>
-
-      {/* Contact / Aide */}
-      <motion.div
-        custom={7}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm overflow-hidden"
-      >
-        <div className="px-5 py-3 border-b border-border/50">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Aide & contact
-          </p>
-        </div>
-        {contactItems.map((item: any) => {
-          const content = (
-            <>
-              <div className="w-8 h-8 rounded-lg bg-muted/50 flex items-center justify-center flex-shrink-0">
-                <item.icon className="w-4 h-4 text-muted-foreground" />
-              </div>
-              <span className="flex-1 text-sm font-medium text-foreground text-left">
-                {item.label}
-              </span>
-              {item.href?.startsWith("http") ||
-              item.href?.startsWith("mailto") ? (
-                <ExternalLink className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-              )}
-            </>
-          );
-          if (item.onClick) {
-            return (
+            <div className="flex items-center gap-2">
               <button
-                key={item.label}
-                onClick={item.onClick}
-                className="w-full flex items-center gap-4 px-5 py-4 hover:bg-secondary/60 transition-colors border-b border-border/30 last:border-0 text-left"
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="flex-1 py-2 rounded-lg bg-light-surface-container-lowest text-light-on-surface text-xs font-semibold border border-light-outline-variant"
               >
-                {content}
+                Annuler
               </button>
-            );
-          }
-          return (
-            <a
-              key={item.label}
-              href={item.href}
-              target={item.href?.startsWith("http") ? "_blank" : undefined}
-              rel="noopener noreferrer"
-              className="w-full flex items-center gap-4 px-5 py-4 hover:bg-secondary/60 transition-colors border-b border-border/30 last:border-0"
-            >
-              {content}
-            </a>
-          );
-        })}
-      </motion.div>
-
-      {/* Déconnexion */}
-      <motion.div
-        custom={6}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.button
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.98 }}
-          onClick={handleSignOut}
-          className="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl text-muted-foreground hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5 transition-all shadow-sm"
-        >
-          <LogOut className="w-4.5 h-4.5" />
-          <span className="text-sm font-semibold">Se déconnecter</span>
-        </motion.button>
-      </motion.div>
-
-      {/* Danger zone */}
-      <motion.div
-        custom={7}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-destructive/20 shadow-sm p-5"
-      >
-        <h3 className="font-dm font-bold text-base text-destructive mb-4">
-          ⚠️ Zone dangereuse
-        </h3>
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-destructive hover:text-destructive hover:bg-destructive/10 gap-2"
-          onClick={() =>
-            toast({
-              title: "Fonctionnalité bientôt disponible",
-              variant: "destructive",
-            })
-          }
-        >
-          <Trash2 className="w-4 h-4" /> Supprimer mon compte
-        </Button>
-      </motion.div>
+              <button
+                type="button"
+                onClick={handleRequestDeletion}
+                className="flex-1 py-2 rounded-lg bg-light-error text-light-on-error text-xs font-semibold"
+              >
+                Confirmer la suppression
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -162,28 +162,26 @@ const AuthModal = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
-      <div className="absolute inset-0 bg-foreground/40 backdrop-blur-sm" />
+      <div className="absolute inset-0 bg-obsidian/50 backdrop-blur-sm" />
       <div
-        className="relative bg-card rounded-3xl shadow-blue-lg w-full max-w-md p-8 border border-border/50"
+        className="relative bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl shadow-2xl w-full max-w-md p-6 sm:p-8 border border-light-outline-variant dark:border-dark-outline-variant"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Logo */}
         <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <img
-              src="/icon-192.jpg"
-              alt="AvyLink Logo"
-              className="w-9 h-9 rounded-xl object-cover shadow-blue"
-            />
-            <span className="font-dm font-bold text-xl text-foreground">
-              Avy<span className="text-gradient">Link</span>
+          <div className="flex items-center gap-gutter-sm">
+            <div className="w-9 h-9 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center font-display text-headline-md">
+              A
+            </div>
+            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              AvyLink
             </span>
           </div>
           {mode === "verify" && (
             <button
               type="button"
               onClick={() => setMode("signup")}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              className="flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Retour
             </button>
@@ -192,19 +190,19 @@ const AuthModal = ({
 
         {/* Title */}
         <div className="mb-6">
-          <h2 className="font-dm font-bold text-2xl text-foreground">
+          <h2 className="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
             {mode === "login" && "Connexion"}
             {mode === "signup" && "Créer un compte"}
-            {mode === "verify" && "Confirmez votre email 🔐"}
+            {mode === "verify" && "Confirmez votre email"}
             {mode === "forgot" && "Mot de passe oublié"}
           </h2>
-          <p className="text-muted-foreground text-sm mt-1">
-            {mode === "login" && "Bon retour sur AvyLink 👋"}
-            {mode === "signup" && "Rejoins +10 000 créateurs africains 🌍"}
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+            {mode === "login" && "Bon retour sur votre studio AvyLink."}
+            {mode === "signup" && "Rejoignez +10 000 créateurs en 2 minutes."}
             {mode === "verify" && (
               <>
                 Entrez le code à 6 chiffres envoyé à{" "}
-                <strong className="text-foreground">{email}</strong>
+                <strong className="text-light-on-surface dark:text-dark-on-surface">{email}</strong>
               </>
             )}
             {mode === "forgot" &&
@@ -217,19 +215,19 @@ const AuthModal = ({
             <div>
               <Label
                 htmlFor="fullName"
-                className="text-sm font-medium text-foreground"
+                className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
               >
                 Nom complet
               </Label>
               <div className="relative mt-1">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
                 <Input
                   id="fullName"
                   type="text"
-                  placeholder="Kofi Asante"
+                  placeholder="Amina Diallo"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="pl-10 rounded-xl border-border focus:ring-primary"
+                  className="pl-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
                 />
               </div>
             </div>
@@ -239,20 +237,20 @@ const AuthModal = ({
             <div>
               <Label
                 htmlFor="email"
-                className="text-sm font-medium text-foreground"
+                className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
               >
                 Email
               </Label>
               <div className="relative mt-1">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
                 <Input
                   id="email"
                   type="email"
-                  placeholder="ton@email.com"
+                  placeholder="vous@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="pl-10 rounded-xl border-border focus:ring-primary"
+                  className="pl-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
                 />
               </div>
             </div>
@@ -262,12 +260,12 @@ const AuthModal = ({
             <div>
               <Label
                 htmlFor="password"
-                className="text-sm font-medium text-foreground"
+                className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
               >
                 Mot de passe
               </Label>
               <div className="relative mt-1">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
                 <Input
                   id="password"
                   type={showPwd ? "text" : "password"}
@@ -275,12 +273,12 @@ const AuthModal = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="pl-10 pr-10 rounded-xl border-border focus:ring-primary"
+                  className="pl-10 pr-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-light-outline hover:text-light-on-surface"
                 >
                   {showPwd ? (
                     <EyeOff className="w-4 h-4" />
@@ -298,12 +296,12 @@ const AuthModal = ({
               <div>
                 <Label
                   htmlFor="verificationCode"
-                  className="text-sm font-medium text-foreground"
+                  className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
                 >
                   Code de validation à 6 chiffres
                 </Label>
                 <div className="relative mt-1.5">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
                   <Input
                     id="verificationCode"
                     type="text"
@@ -315,7 +313,7 @@ const AuthModal = ({
                       setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                     }
                     required
-                    className="pl-11 rounded-xl text-center text-xl font-bold tracking-[6px] border-border focus:ring-primary font-mono"
+                    className="pl-11 rounded-lg text-center text-xl font-bold tracking-[6px] border-light-outline-variant dark:border-dark-outline-variant font-mono"
                   />
                 </div>
               </div>
@@ -323,23 +321,23 @@ const AuthModal = ({
               {devCode && (
                 <div
                   onClick={() => setVerificationCode(devCode)}
-                  className="cursor-pointer p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary flex items-center justify-between hover:bg-primary/15 transition-colors"
+                  className="cursor-pointer p-2.5 rounded-lg bg-cobalt-soft border border-light-primary/20 font-body text-body-sm text-light-primary flex items-center justify-between hover:opacity-90 transition-opacity"
                 >
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-light-primary" />
                     Code généré : <strong className="font-mono text-sm tracking-wider">{devCode}</strong>
                   </span>
                   <span className="underline font-semibold text-[11px]">Cliquer pour insérer</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-                <span>Vous n'avez rien reçu ?</span>
+              <div className="flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-1">
+                <span>Vous n&apos;avez rien reçu ?</span>
                 <button
                   type="button"
                   disabled={resendCooldown > 0 || loading}
                   onClick={handleResendCode}
-                  className="text-primary font-semibold hover:underline disabled:opacity-50 flex items-center gap-1"
+                  className="text-light-primary dark:text-dark-primary font-semibold hover:underline disabled:opacity-50 flex items-center gap-1"
                 >
                   <RotateCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
                   {resendCooldown > 0
@@ -355,7 +353,7 @@ const AuthModal = ({
               <button
                 type="button"
                 onClick={() => setMode("forgot")}
-                className="text-xs text-primary hover:underline"
+                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
               >
                 Mot de passe oublié ?
               </button>
@@ -365,7 +363,7 @@ const AuthModal = ({
           <Button
             type="submit"
             disabled={loading}
-            className="w-full gradient-cta text-primary-foreground rounded-xl font-semibold shadow-blue hover:shadow-blue-lg transition-all h-11"
+            className="w-full rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg h-11 transition-colors duration-state-change"
           >
             {loading ? (
               <span className="flex items-center gap-2">
@@ -388,9 +386,9 @@ const AuthModal = ({
         {(mode === "login" || mode === "signup") && (
           <>
             <div className="flex items-center gap-3 my-5">
-              <div className="flex-1 h-px bg-border" />
-              <span className="text-xs text-muted-foreground">ou</span>
-              <div className="flex-1 h-px bg-border" />
+              <div className="flex-1 h-px bg-light-outline-variant/70 dark:bg-dark-outline-variant" />
+              <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ou</span>
+              <div className="flex-1 h-px bg-light-outline-variant/70 dark:bg-dark-outline-variant" />
             </div>
 
             <div className="flex flex-col gap-3">
@@ -399,21 +397,22 @@ const AuthModal = ({
             </div>
 
             {typeof window !== "undefined" && window.self !== window.top && (
-              <p className="text-[11px] text-muted-foreground text-center mt-2 leading-relaxed">
-                💡 L'authentification Email + Code à 6 chiffres fonctionne directement dans l'aperçu.
+              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant text-center mt-2 leading-relaxed">
+                L&apos;authentification Email + Code à 6 chiffres fonctionne directement dans l&apos;aperçu.
               </p>
             )}
           </>
         )}
 
         {/* Switch mode */}
-        <div className="mt-6 text-center text-sm text-muted-foreground">
+        <div className="mt-6 text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
           {mode === "login" && (
             <>
               Pas encore de compte ?{" "}
               <button
+                type="button"
                 onClick={() => setMode("signup")}
-                className="text-primary font-semibold hover:underline"
+                className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
               >
                 Créer un compte
               </button>
@@ -423,8 +422,9 @@ const AuthModal = ({
             <>
               Déjà un compte ?{" "}
               <button
+                type="button"
                 onClick={() => setMode("login")}
-                className="text-primary font-semibold hover:underline"
+                className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
               >
                 Se connecter
               </button>
@@ -432,16 +432,18 @@ const AuthModal = ({
           )}
           {mode === "verify" && (
             <button
+              type="button"
               onClick={() => setMode("signup")}
-              className="text-primary font-semibold hover:underline"
+              className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
             >
               Modifier mon adresse email
             </button>
           )}
           {mode === "forgot" && (
             <button
+              type="button"
               onClick={() => setMode("login")}
-              className="text-primary font-semibold hover:underline"
+              className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
             >
               Retour à la connexion
             </button>

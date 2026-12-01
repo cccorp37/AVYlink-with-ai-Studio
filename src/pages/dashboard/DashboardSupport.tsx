@@ -11,25 +11,10 @@ import {
   Shield,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { firestoreDB as supabase } from "@/lib/db";
-import { motion, AnimatePresence } from "framer-motion";
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
 
 const STATUS_MAP: Record<
   string,
@@ -38,22 +23,23 @@ const STATUS_MAP: Record<
   open: {
     label: "Ouvert",
     icon: Clock,
-    color: "text-amber-600 bg-amber-50 border-amber-200",
+    color: "text-on-amber-accent bg-amber-soft",
   },
   in_progress: {
     label: "En cours",
     icon: AlertCircle,
-    color: "text-blue-600 bg-blue-50 border-blue-200",
+    color: "text-light-primary bg-cobalt-soft",
   },
   resolved: {
     label: "Résolu",
     icon: CheckCircle2,
-    color: "text-green-600 bg-green-50 border-green-200",
+    color: "text-success bg-success-soft",
   },
   closed: {
     label: "Fermé",
     icon: CheckCircle2,
-    color: "text-muted-foreground bg-muted border-border",
+    color:
+      "text-light-on-surface-variant bg-light-surface-container-low dark:bg-dark-surface-container-low",
   },
 };
 
@@ -66,10 +52,18 @@ interface Reply {
   created_at: string;
 }
 
+interface TicketRow {
+  id: string;
+  subject: string;
+  message: string;
+  status: string;
+  created_at: string;
+}
+
 export default function DashboardSupport() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [tickets, setTickets] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [subject, setSubject] = useState("");
@@ -86,7 +80,6 @@ export default function DashboardSupport() {
     loadTickets();
   }, [user]);
 
-  // Realtime replies
   useEffect(() => {
     if (!user) return;
     const channel = supabase
@@ -118,7 +111,7 @@ export default function DashboardSupport() {
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
-    setTickets(data || []);
+    setTickets((data as TicketRow[]) || []);
     setLoading(false);
   };
 
@@ -155,7 +148,7 @@ export default function DashboardSupport() {
     } as never);
     if (!error) {
       setReplyText((prev) => ({ ...prev, [ticketId]: "" }));
-      toast({ title: "✅ Réponse envoyée" });
+      toast({ title: "Réponse envoyée" });
     } else {
       toast({
         title: "Erreur",
@@ -183,7 +176,7 @@ export default function DashboardSupport() {
       });
     } else {
       toast({
-        title: "✅ Ticket envoyé !",
+        title: "Ticket envoyé",
         description: "Notre équipe vous répondra sous 24h.",
       });
       setSubject("");
@@ -194,107 +187,88 @@ export default function DashboardSupport() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Header */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <MessageSquare className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
-              Support 24h
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Envoyez un ticket et suivez vos conversations
-            </p>
-          </div>
+      <div className="flex items-center gap-3 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div className="w-10 h-10 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+          <MessageSquare className="w-5 h-5" />
         </div>
-      </motion.div>
+        <div>
+          <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+            Support 24h
+          </h1>
+          <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Envoie un ticket et suis tes conversations avec notre équipe
+          </p>
+        </div>
+      </div>
 
       {/* New ticket form */}
-      <motion.div
-        custom={1}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-      >
-        <h3 className="font-dm font-bold text-base text-foreground">
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
+        <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
           Nouveau ticket
-        </h3>
+        </h2>
         <Input
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           placeholder="Sujet du ticket"
-          className="rounded-xl"
+          className="rounded-lg border-light-outline-variant dark:border-dark-outline-variant"
         />
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Décrivez votre problème en détail..."
+          placeholder="Décrivez votre demande ou problème en détail..."
           rows={4}
-          className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+          className="w-full px-3.5 py-2.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-sm text-light-on-surface dark:text-dark-on-surface resize-none focus:outline-none focus:ring-2 focus:ring-light-primary/25"
         />
         <div className="flex items-center gap-3">
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-border bg-background text-sm"
+            className="px-3 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-xs sm:text-sm"
           >
             <option value="low">Basse priorité</option>
             <option value="normal">Normale</option>
             <option value="high">Haute priorité</option>
             <option value="urgent">Urgente</option>
           </select>
-          <Button
+          <button
+            type="button"
             onClick={handleSubmit}
             disabled={sending || !subject.trim() || !message.trim()}
-            className="ml-auto bg-primary text-primary-foreground rounded-xl"
+            className="ml-auto inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs sm:text-sm font-semibold transition-colors disabled:opacity-60"
           >
             {sending ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Send className="w-4 h-4 mr-2" />
+              <Send className="w-4 h-4" />
             )}
             Envoyer
-          </Button>
+          </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* Tickets list */}
-      <motion.div
-        custom={2}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm overflow-hidden"
-      >
-        <div className="px-5 py-3 border-b border-border/50">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden">
+        <div className="px-5 py-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+          <p className="font-mono text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
             Mes tickets ({tickets.length})
           </p>
         </div>
+
         {loading ? (
           <div className="p-8 flex justify-center">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+            <Loader2 className="w-5 h-5 animate-spin text-light-primary" />
           </div>
         ) : tickets.length === 0 ? (
           <div className="p-8 text-center">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Aucun ticket pour le moment
             </p>
           </div>
         ) : (
-          <AnimatePresence>
-            {tickets.map((ticket, i) => {
+          <div className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant">
+            {tickets.map((ticket) => {
               const status = STATUS_MAP[ticket.status] || STATUS_MAP.open;
               const StatusIcon = status.icon;
               const isExpanded = expandedTicket === ticket.id;
@@ -302,131 +276,128 @@ export default function DashboardSupport() {
               const hasAdminReply = ticketReplies.some((r) => r.is_admin);
 
               return (
-                <motion.div
-                  key={ticket.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className="border-b border-border/30 last:border-0"
-                >
-                  {/* Ticket header */}
+                <div key={ticket.id}>
                   <div
-                    className="px-5 py-4 hover:bg-secondary/30 transition-colors cursor-pointer"
+                    className="px-5 py-4 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-surface-container-low/50 transition-colors cursor-pointer"
                     onClick={() => toggleExpand(ticket.id)}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-foreground">
+                          <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                             {ticket.subject}
                           </p>
                           {hasAdminReply && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-primary/10 text-primary">
+                            <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-cobalt-soft text-light-primary">
                               Répondu
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
+                        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 line-clamp-1">
                           {ticket.message}
                         </p>
-                        <p className="text-xs text-muted-foreground mt-2">
+                        <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">
                           {new Date(ticket.created_at).toLocaleDateString(
                             "fr-FR",
-                            { day: "numeric", month: "short", year: "numeric" },
+                            {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            },
                           )}
                           {ticketReplies.length > 0 && (
-                            <span className="ml-2 text-primary font-medium">
-                              {ticketReplies.length} message(s)
+                            <span className="ml-2 text-light-primary font-semibold">
+                              • {ticketReplies.length} message(s)
                             </span>
                           )}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
-                          className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${status.color}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${status.color}`}
                         >
                           <StatusIcon className="w-3 h-3" />
                           {status.label}
                         </span>
                         {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                          <ChevronUp className="w-4 h-4 text-light-on-surface-variant" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                          <ChevronDown className="w-4 h-4 text-light-on-surface-variant" />
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Expanded conversation */}
                   {isExpanded && (
-                    <div className="border-t border-border/30">
-                      {/* Original message */}
-                      <div className="px-5 py-3 bg-secondary/20">
+                    <div className="border-t border-light-outline-variant/50 dark:border-dark-outline-variant">
+                      <div className="px-5 py-3 bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <div className="w-6 h-6 rounded-full gradient-primary flex items-center justify-center text-[10px] font-bold text-primary-foreground">
+                          <div className="w-6 h-6 rounded-full bg-obsidian text-on-obsidian flex items-center justify-center text-[10px] font-bold">
                             V
                           </div>
-                          <span className="text-xs font-medium text-foreground">
+                          <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                             Vous
                           </span>
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                             {new Date(ticket.created_at).toLocaleString(
                               "fr-FR",
                             )}
                           </span>
                         </div>
-                        <p className="text-sm text-foreground ml-8 whitespace-pre-wrap">
+                        <p className="text-sm text-light-on-surface dark:text-dark-on-surface ml-8 whitespace-pre-wrap">
                           {ticket.message}
                         </p>
                       </div>
 
-                      {/* Replies */}
                       {loadingReplies === ticket.id ? (
                         <div className="flex justify-center py-4">
-                          <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                          <Loader2 className="w-4 h-4 animate-spin text-light-primary" />
                         </div>
                       ) : (
                         ticketReplies.map((reply) => (
                           <div
                             key={reply.id}
-                            className={`px-5 py-3 ${reply.is_admin ? "bg-primary/5" : "bg-secondary/20"}`}
+                            className={`px-5 py-3 ${
+                              reply.is_admin
+                                ? "bg-cobalt-soft/40 dark:bg-dark-primary-container/20"
+                                : "bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60"
+                            }`}
                           >
                             <div className="flex items-center gap-2 mb-1.5">
                               {reply.is_admin ? (
                                 <>
-                                  <div className="w-6 h-6 rounded-full gradient-cta flex items-center justify-center">
-                                    <Shield className="w-3 h-3 text-primary-foreground" />
+                                  <div className="w-6 h-6 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+                                    <Shield className="w-3 h-3" />
                                   </div>
-                                  <span className="text-xs font-bold text-primary">
+                                  <span className="text-xs font-semibold text-light-primary dark:text-dark-primary">
                                     Support AvyLink
                                   </span>
                                 </>
                               ) : (
                                 <>
-                                  <div className="w-6 h-6 rounded-full gradient-primary flex items-center justify-center text-[10px] font-bold text-primary-foreground">
+                                  <div className="w-6 h-6 rounded-full bg-obsidian text-on-obsidian flex items-center justify-center text-[10px] font-bold">
                                     V
                                   </div>
-                                  <span className="text-xs font-medium text-foreground">
+                                  <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                                     Vous
                                   </span>
                                 </>
                               )}
-                              <span className="text-[11px] text-muted-foreground">
+                              <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                 {new Date(reply.created_at).toLocaleString(
                                   "fr-FR",
                                 )}
                               </span>
                             </div>
-                            <p className="text-sm text-foreground ml-8 whitespace-pre-wrap">
+                            <p className="text-sm text-light-on-surface dark:text-dark-on-surface ml-8 whitespace-pre-wrap">
                               {reply.message}
                             </p>
                           </div>
                         ))
                       )}
 
-                      {/* Reply input (only if ticket not closed) */}
                       {ticket.status !== "closed" && (
-                        <div className="p-4 border-t border-border/30 bg-card">
+                        <div className="p-4 border-t border-light-outline-variant/50 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
                           <div className="flex gap-2">
                             <Textarea
                               value={replyText[ticket.id] || ""}
@@ -437,16 +408,17 @@ export default function DashboardSupport() {
                                 }))
                               }
                               placeholder="Répondre..."
-                              className="rounded-xl text-sm min-h-[50px]"
+                              className="rounded-lg text-sm min-h-[50px] border-light-outline-variant dark:border-dark-outline-variant"
                               rows={2}
                             />
                             <button
+                              type="button"
                               onClick={() => sendReplyMsg(ticket.id)}
                               disabled={
                                 sendingReply === ticket.id ||
                                 !replyText[ticket.id]?.trim()
                               }
-                              className="self-end px-4 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-sm flex items-center gap-2 disabled:opacity-50 flex-shrink-0"
+                              className="self-end px-4 py-2.5 rounded-full bg-light-primary text-light-on-primary font-semibold text-xs flex items-center gap-2 disabled:opacity-50 shrink-0"
                             >
                               {sendingReply === ticket.id ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -459,12 +431,12 @@ export default function DashboardSupport() {
                       )}
                     </div>
                   )}
-                </motion.div>
+                </div>
               );
             })}
-          </AnimatePresence>
+          </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

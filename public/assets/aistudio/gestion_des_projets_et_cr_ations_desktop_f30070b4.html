@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contenu &amp; Blocs (Desktop) — AvyLink Studio</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#0F766E',
+        'on-success': '#FFFFFF',
+        'success-soft': '#D1FAE5',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'obsidian': '#0F172A',
+        'on-obsidian': '#F8FAFC',
+        'obsidian-muted': '#94A3B8',
+        'amber-accent': '#F59E0B',
+        'on-amber-accent': '#451A03',
+        'amber-soft': '#FEF3C7',
+        'rose-accent': '#E11D48',
+        'rose-soft': '#FFE4E6',
+        'cobalt-soft': '#E0F2FE',
+        'light-primary': '#0055D4',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0E74FF',
+        'light-on-primary-container': '#0F0F0F',
+        'light-secondary': '#B52603',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD5835',
+        'light-on-secondary-container': '#570C00',
+        'light-tertiary': '#912400',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F8FAFC',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#EFF6FF',
+        'dark-secondary': '#FFB4A3',
+        'dark-on-secondary': '#630F00',
+        'dark-secondary-container': '#B22301',
+        'dark-on-secondary-container': '#FFC8BC',
+        'dark-tertiary': '#FFB5A0',
+        'dark-on-tertiary': '#601500',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-background': '#0B1120',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0B1120',
+        'dark-surface-container-lowest': '#0F172A',
+        'dark-surface-container-low': '#1E293B',
+        'dark-surface-container': '#334155',
+        'dark-surface-container-high': '#475569',
+        'dark-on-surface': '#F1F5F9',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Serif"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-[1024px] w-full flex bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Organized Desktop Sidebar (Shell Parity) -->
+    <aside class="hidden lg:flex w-64 min-h-[1024px] bg-light-surface-container-lowest border-r border-light-outline-variant/80 p-gutter-lg flex-col justify-between gap-gutter-xl shrink-0" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm px-gutter-sm">
+            <div class="w-8 h-8 rounded-lg bg-obsidian text-on-obsidian flex items-center justify-center font-display text-headline-md">A</div>
+            <span class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">AvyLink</span>
+          </div>
+          <button type="button" class="w-full p-gutter-sm rounded-lg bg-light-surface-container-low border border-light-outline-variant/60 flex items-center justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA6eF8LoVoe7BNfuQ7Uubb22QhcIPk8r3p3Fm0okIwwgiV7zNdBzZQEnYmWfZQVo7KAXYQIoVM4VanSF7-5thQGjAGhkxm0ZN8nerfWOcKLTOQXY-y7_C7PaY30doo0qwF_vSCyZSQobgdcUZ6QCCzX-XaOmhqWY85aW_PstwSGdJk7yBWQocYDUo2pUmi2rYEZYYHqBHk6WhlfWQX9a3gfY19vpvqttIxYcHDuHGpJpoqVKlaackPZ" alt="Amina Diallo" class="w-8 h-8 rounded-full object-cover shrink-0">
+              <div class="text-left min-w-0">
+                <p class="font-label text-label-sm text-light-on-surface truncate" data-design-text-token="label-sm">Amina Diallo</p>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant truncate" data-design-text-token="mono-sm">Plan Pro</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">unfold_more</span>
+          </button>
+        </div>
+
+        <nav aria-label="Navigation principale" class="flex flex-col gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Studio</span>
+            <a href="#overview" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">home</span>
+              <span data-design-text-token="label-lg">Accueil</span>
+            </a>
+            <a href="#studio" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full bg-obsidian text-on-obsidian font-label text-label-lg">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">grid_view</span>
+              <span data-design-text-token="label-lg">Contenu &amp; Blocs</span>
+            </a>
+            <a href="#shop" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">storefront</span>
+              <span data-design-text-token="label-lg">Boutique</span>
+            </a>
+            <a href="#design" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">palette</span>
+              <span data-design-text-token="label-lg">Apparence</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Croissance</span>
+            <a href="#analytics" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bar_chart</span>
+              <span data-design-text-token="label-lg">Statistiques</span>
+            </a>
+            <a href="#heatmap" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">analytics</span>
+              <span data-design-text-token="label-lg">Heatmap</span>
+            </a>
+            <a href="#integrations" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">extension</span>
+              <span data-design-text-token="label-lg">Intégrations</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-mono text-mono-sm text-light-on-surface-variant uppercase" data-design-text-token="mono-sm">Réglages</span>
+            <a href="#team" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">group</span>
+              <span data-design-text-token="label-lg">Équipe &amp; API</span>
+            </a>
+            <a href="#settings" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+              <span data-design-text-token="label-lg">Paramètres</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <button type="button" class="w-full py-gutter-sm px-gutter-md rounded-full bg-light-surface-container-low text-light-on-surface font-label text-label-sm flex items-center justify-center gap-gutter-xs hover:bg-light-surface-container transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">help</span>
+        <span data-design-text-token="label-sm">Aide &amp; Support</span>
+      </button>
+    </aside>
+
+    <!-- Main Desktop Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant/60 px-gutter-lg lg:px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface" data-design-text-token="display-lg">
+            Contenu &amp; Blocs
+          </h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+            Organisez les liens, produits et médias affichés sur avylink.app/amina
+          </p>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-lg hover:border-light-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+            <span data-design-text-token="label-lg">Voir ma page</span>
+          </button>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-xl py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-lg">Ajouter un bloc</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-lg lg:p-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Left 7 Columns: Block Editor & Quick Add -->
+        <div class="lg:col-span-7 flex flex-col gap-gutter-lg min-w-0">
+          <!-- Quick Block Types Bar -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+            <button type="button" class="p-gutter-md rounded-xl bg-cobalt-soft text-light-primary flex items-center gap-gutter-sm font-label text-label-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">link</span>
+              <span data-design-text-token="label-sm">+ Lien</span>
+            </button>
+            <button type="button" class="p-gutter-md rounded-xl bg-amber-soft text-on-amber-accent flex items-center gap-gutter-sm font-label text-label-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shopping_bag</span>
+              <span data-design-text-token="label-sm">+ Produit</span>
+            </button>
+            <button type="button" class="p-gutter-md rounded-xl bg-rose-soft text-light-error flex items-center gap-gutter-sm font-label text-label-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_circle</span>
+              <span data-design-text-token="label-sm">+ Vidéo</span>
+            </button>
+            <button type="button" class="p-gutter-md rounded-xl bg-success-soft text-success flex items-center gap-gutter-sm font-label text-label-sm">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mail</span>
+              <span data-design-text-token="label-sm">+ Formulaire</span>
+            </button>
+          </div>
+
+          <!-- Active Blocks Stack -->
+          <div class="flex flex-col gap-gutter-md">
+            <article class="p-gutter-lg rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/80 flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">drag_indicator</span>
+                <div class="w-10 h-10 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Réserver un appel découverte</h2>
+                  <p class="font-mono text-mono-sm text-light-on-surface-variant truncate" data-design-text-token="mono-sm">184 clics · Bouton principal</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <button type="button" role="switch" aria-checked="true" aria-label="Activer ce bloc" class="w-11 h-6 rounded-full bg-light-primary p-0.5 flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+            </article>
+
+            <article class="p-gutter-lg rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/80 flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">drag_indicator</span>
+                <div class="w-10 h-10 rounded-lg bg-amber-soft text-on-amber-accent flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">storefront</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Kit UI Éditorial Figma (29 €)</h2>
+                  <p class="font-mono text-mono-sm text-light-on-surface-variant truncate" data-design-text-token="mono-sm">142 ventes · Boutique</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <button type="button" role="switch" aria-checked="true" aria-label="Activer ce bloc" class="w-11 h-6 rounded-full bg-light-primary p-0.5 flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+            </article>
+
+            <article class="p-gutter-lg rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/80 flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">drag_indicator</span>
+                <div class="w-10 h-10 rounded-lg bg-rose-soft text-rose-accent flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">play_circle</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Vidéo : Structurer un Design System</h2>
+                  <p class="font-mono text-mono-sm text-light-on-surface-variant truncate" data-design-text-token="mono-sm">96 vues · Média YouTube</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <button type="button" role="switch" aria-checked="true" aria-label="Activer ce bloc" class="w-11 h-6 rounded-full bg-light-primary p-0.5 flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+            </article>
+
+            <article class="p-gutter-lg rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/80 flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">drag_indicator</span>
+                <div class="w-10 h-10 rounded-lg bg-success-soft text-success flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mail</span>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="font-title text-title-md text-light-on-surface truncate" data-design-text-token="title-md">Formulaire de contact client</h2>
+                  <p class="font-mono text-mono-sm text-light-on-surface-variant truncate" data-design-text-token="mono-sm">14 messages reçus</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <button type="button" role="switch" aria-checked="true" aria-label="Activer ce bloc" class="w-11 h-6 rounded-full bg-light-primary p-0.5 flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-full bg-light-on-primary"></span>
+                </button>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- Right 5 Columns: Live Mobile Preview Frame -->
+        <aside class="lg:col-span-5 flex flex-col items-center gap-gutter-md">
+          <div class="w-full max-w-xs rounded-xl bg-light-surface-container-lowest border-4 border-obsidian overflow-hidden flex flex-col">
+            <div class="h-24 bg-obsidian overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD2gnAdi9sjqZypifn-GVqMy_w6O3NABIrpCc4bE5d9gE6Rk5tQO4T3MQVGcWvkTS3wCOPJrmhVRVqwy2gkupNxgLlmeJi0WTf02gG5lroUSO5hSro1FCqmqRymMXa04c-Vg8rOsfds7L9VLVbQ3Yxvz1UWScACvrOfvMYhzQGwzaWfKi1ZoaSWWc2r301ZPno23trrgyAQmfz4N89KTm9hdq258hGh6JkJzsYT3u9nY5UfUtgtXlYd" alt="Aperçu couverture" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-lg -mt-8 flex flex-col gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA6eF8LoVoe7BNfuQ7Uubb22QhcIPk8r3p3Fm0okIwwgiV7zNdBzZQEnYmWfZQVo7KAXYQIoVM4VanSF7-5thQGjAGhkxm0ZN8nerfWOcKLTOQXY-y7_C7PaY30doo0qwF_vSCyZSQobgdcUZ6QCCzX-XaOmhqWY85aW_PstwSGdJk7yBWQocYDUo2pUmi2rYEZYYHqBHk6WhlfWQX9a3gfY19vpvqttIxYcHDuHGpJpoqVKlaackPZ" alt="Amina Diallo" class="w-16 h-16 rounded-full object-cover border-4 border-light-surface-container-lowest">
+              <div>
+                <p class="font-display text-headline-md text-light-on-surface" data-design-text-token="headline-md">Amina Diallo</p>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">Directrice artistique · Paris</p>
+              </div>
+              <div class="py-gutter-sm px-gutter-md rounded-full bg-light-primary text-light-on-primary text-center font-label text-label-sm" data-design-text-token="label-sm">
+                Réserver un appel découverte
+              </div>
+              <div class="p-gutter-md rounded-lg bg-light-surface-container-low flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Kit UI Éditorial Figma</span>
+                <span class="font-mono text-mono-sm text-light-primary" data-design-text-token="mono-sm">29 €</span>
+              </div>
+              <div class="p-gutter-md rounded-lg bg-light-surface-container-low flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Vidéo Design System</span>
+                <span class="material-symbols-outlined text-[18px] text-rose-accent" aria-hidden="true">play_circle</span>
+              </div>
+            </div>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">Aperçu mobile en direct</span>
+        </aside>
+
+      </main>
+    </div>
+
+  </div>
+
+
+</body></html>

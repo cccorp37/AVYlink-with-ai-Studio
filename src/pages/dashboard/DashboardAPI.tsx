@@ -7,29 +7,13 @@ import {
   Copy,
   Webhook,
   Globe,
-  Eye,
-  EyeOff,
   Zap,
+  AlertTriangle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { firestoreDB as supabase } from "@/lib/db";
-import { motion, AnimatePresence } from "framer-motion";
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
 
 const EVENTS = [
   {
@@ -63,18 +47,30 @@ function generateApiKey(): string {
   return result;
 }
 
+interface ApiKeyRow {
+  id: string;
+  name: string;
+  key_preview: string;
+  is_active: boolean;
+}
+
+interface WebhookRow {
+  id: string;
+  url: string;
+  events: string[];
+}
+
 export default function DashboardAPI() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [apiKeys, setApiKeys] = useState<any[]>([]);
-  const [webhooks, setWebhooks] = useState<any[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
+  const [webhooks, setWebhooks] = useState<WebhookRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [newKeyName, setNewKeyName] = useState("");
   const [creatingKey, setCreatingKey] = useState(false);
   const [newWebhookUrl, setNewWebhookUrl] = useState("");
   const [newWebhookEvents, setNewWebhookEvents] = useState<string[]>([]);
   const [creatingWebhook, setCreatingWebhook] = useState(false);
-  const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [justCreatedKey, setJustCreatedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,8 +92,8 @@ export default function DashboardAPI() {
         .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
     ]);
-    setApiKeys(keysRes.data || []);
-    setWebhooks(webhooksRes.data || []);
+    setApiKeys((keysRes.data as ApiKeyRow[]) || []);
+    setWebhooks((webhooksRes.data as WebhookRow[]) || []);
     setLoading(false);
   };
 
@@ -121,7 +117,7 @@ export default function DashboardAPI() {
     } else {
       setJustCreatedKey(fullKey);
       toast({
-        title: "✅ Clé API créée !",
+        title: "Clé API créée",
         description: "Copiez-la maintenant, elle ne sera plus visible.",
       });
       setNewKeyName("");
@@ -151,7 +147,7 @@ export default function DashboardAPI() {
         variant: "destructive",
       });
     } else {
-      toast({ title: "✅ Webhook créé !" });
+      toast({ title: "Webhook créé" });
       setNewWebhookUrl("");
       setNewWebhookEvents([]);
       loadData();
@@ -174,230 +170,214 @@ export default function DashboardAPI() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Header */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Zap className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
-              API & Webhooks
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Gère tes clés API et configure des webhooks
-            </p>
-          </div>
+      <div className="flex items-center gap-3 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div className="w-10 h-10 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+          <Zap className="w-5 h-5" />
         </div>
-      </motion.div>
+        <div>
+          <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+            API &amp; Webhooks
+          </h1>
+          <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Gère tes clés API et configure des webhooks temps réel
+          </p>
+        </div>
+      </div>
 
       {/* Just created key alert */}
-      <AnimatePresence>
-        {justCreatedKey && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="bg-amber-50 border border-amber-200 rounded-2xl p-4"
-          >
-            <p className="text-sm font-semibold text-amber-800 mb-2">
-              ⚠️ Copiez votre clé API maintenant !
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs bg-amber-100 rounded-lg px-3 py-2 text-amber-900 font-mono break-all">
-                {justCreatedKey}
-              </code>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard.writeText(justCreatedKey);
-                  toast({ title: "Copié !" });
-                }}
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mt-2 text-amber-700"
-              onClick={() => setJustCreatedKey(null)}
+      {justCreatedKey && (
+        <div className="bg-amber-soft border border-amber-accent/40 rounded-xl p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-on-amber-accent">
+            <AlertTriangle className="w-4 h-4" /> Copiez votre clé API
+            maintenant — elle ne sera plus affichée.
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 text-xs bg-light-surface-container-lowest rounded-lg px-3 py-2 text-light-on-surface font-mono break-all border border-amber-accent/30">
+              {justCreatedKey}
+            </code>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(justCreatedKey);
+                toast({ title: "Copié !" });
+              }}
+              className="p-2.5 rounded-lg bg-obsidian text-on-obsidian hover:opacity-90"
             >
-              Fermer
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <Copy className="w-4 h-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setJustCreatedKey(null)}
+            className="text-xs font-semibold text-on-amber-accent hover:underline"
+          >
+            Fermer cet avertissement
+          </button>
+        </div>
+      )}
 
       {/* API Keys */}
-      <motion.div
-        custom={1}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-      >
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <Key className="w-4 h-4 text-primary" />
-          <h3 className="font-dm font-bold text-base text-foreground">
+          <Key className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+          <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
             Clés API
-          </h3>
+          </h2>
         </div>
-        <div className="flex gap-3">
+
+        <div className="flex gap-2.5">
           <Input
             value={newKeyName}
             onChange={(e) => setNewKeyName(e.target.value)}
             placeholder="Nom de la clé (ex: Production)"
-            className="rounded-xl flex-1"
+            className="rounded-lg flex-1 border-light-outline-variant dark:border-dark-outline-variant"
           />
-          <Button
+          <button
+            type="button"
             onClick={handleCreateKey}
             disabled={creatingKey || !newKeyName.trim()}
-            className="bg-primary text-primary-foreground rounded-xl"
+            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {creatingKey ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-4 h-4" />
             )}
             Créer
-          </Button>
+          </button>
         </div>
+
         {loading ? (
           <div className="p-6 flex justify-center">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+            <Loader2 className="w-5 h-5 animate-spin text-light-primary" />
           </div>
         ) : apiKeys.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">
-            Aucune clé API
+          <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center py-4">
+            Aucune clé API créée
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-xl overflow-hidden">
             {apiKeys.map((key) => (
               <div
                 key={key.id}
-                className="flex items-center gap-3 p-3 rounded-xl border border-border/50 bg-muted/10"
+                className="flex items-center gap-3 p-3.5 bg-light-surface-container-low/40 dark:bg-dark-surface-container-low/40"
               >
-                <Key className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                <Key className="w-4 h-4 text-light-primary shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground">
+                  <p className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
                     {key.name}
                   </p>
-                  <p className="text-xs text-muted-foreground font-mono">
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono">
                     {key.key_preview}
                   </p>
                 </div>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded-full ${key.is_active ? "bg-green-50 text-green-600 border border-green-200" : "bg-muted text-muted-foreground"}`}
+                  className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
+                    key.is_active
+                      ? "bg-success-soft text-success"
+                      : "bg-light-surface-container text-light-on-surface-variant"
+                  }`}
                 >
                   {key.is_active ? "Actif" : "Inactif"}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
+                <button
+                  type="button"
                   onClick={() => handleDeleteKey(key.id)}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="p-2 rounded-full text-light-on-surface-variant hover:text-light-error hover:bg-rose-soft/60 transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
-                </Button>
+                </button>
               </div>
             ))}
           </div>
         )}
-      </motion.div>
+      </div>
 
       {/* Webhooks */}
-      <motion.div
-        custom={2}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-      >
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
         <div className="flex items-center gap-2">
-          <Webhook className="w-4 h-4 text-primary" />
-          <h3 className="font-dm font-bold text-base text-foreground">
+          <Webhook className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+          <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
             Webhooks
-          </h3>
+          </h2>
         </div>
+
         <Input
           value={newWebhookUrl}
           onChange={(e) => setNewWebhookUrl(e.target.value)}
           placeholder="https://votre-serveur.com/webhook"
-          className="rounded-xl"
+          className="rounded-lg font-mono text-xs border-light-outline-variant dark:border-dark-outline-variant"
         />
-        <div className="grid grid-cols-2 gap-2">
-          {EVENTS.map((event) => (
-            <motion.button
-              key={event.id}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => toggleEvent(event.id)}
-              className={`p-3 rounded-xl border text-left transition-all ${
-                newWebhookEvents.includes(event.id)
-                  ? "border-primary bg-primary/5 text-primary"
-                  : "border-border/50 text-muted-foreground hover:border-primary/40"
-              }`}
-            >
-              <p className="text-xs font-semibold">{event.label}</p>
-              <p className="text-xs opacity-60 mt-0.5">{event.desc}</p>
-            </motion.button>
-          ))}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {EVENTS.map((event) => {
+            const active = newWebhookEvents.includes(event.id);
+            return (
+              <button
+                key={event.id}
+                type="button"
+                onClick={() => toggleEvent(event.id)}
+                className={`p-3 rounded-xl border text-left transition-colors ${
+                  active
+                    ? "border-light-primary bg-cobalt-soft/50 text-light-primary"
+                    : "border-light-outline-variant/70 dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary/40"
+                }`}
+              >
+                <p className="text-xs font-semibold">{event.label}</p>
+                <p className="text-[11px] opacity-80 mt-0.5">{event.desc}</p>
+              </button>
+            );
+          })}
         </div>
-        <Button
+
+        <button
+          type="button"
           onClick={handleCreateWebhook}
           disabled={
             creatingWebhook ||
             !newWebhookUrl.trim() ||
             newWebhookEvents.length === 0
           }
-          className="w-full bg-primary text-primary-foreground rounded-xl"
+          className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
         >
           {creatingWebhook ? (
-            <Loader2 className="w-4 h-4 animate-spin mr-2" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Globe className="w-4 h-4 mr-2" />
+            <Globe className="w-4 h-4" />
           )}
           Ajouter le webhook
-        </Button>
+        </button>
 
         {webhooks.length > 0 && (
-          <div className="space-y-2 pt-2">
+          <div className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant border border-light-outline-variant/60 dark:border-dark-outline-variant rounded-xl overflow-hidden">
             {webhooks.map((wh) => (
               <div
                 key={wh.id}
-                className="flex items-center gap-3 p-3 rounded-xl border border-border/50 bg-muted/10"
+                className="flex items-center gap-3 p-3.5 bg-light-surface-container-low/40 dark:bg-dark-surface-container-low/40"
               >
-                <Globe className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                <Globe className="w-4 h-4 text-light-primary shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">
+                  <p className="font-mono text-xs font-medium text-light-on-surface dark:text-dark-on-surface truncate">
                     {wh.url}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {wh.events?.join(", ")}
                   </p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
+                <button
+                  type="button"
                   onClick={() => handleDeleteWebhook(wh.id)}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="p-2 rounded-full text-light-on-surface-variant hover:text-light-error hover:bg-rose-soft/60 transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
-                </Button>
+                </button>
               </div>
             ))}
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  User,
+  Home,
+  UserCircle2,
+  LayoutGrid,
   Link2,
   Palette,
   LayoutTemplate,
@@ -16,10 +17,16 @@ import {
   FileText,
   Layers,
   Plus,
-  LayoutGrid,
+  Store,
   ExternalLink,
   X,
   ShieldCheck,
+  Activity,
+  Users,
+  Zap,
+  HelpCircle,
+  MessageSquare,
+  Menu,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { Tables } from "@/lib/types";
@@ -29,25 +36,39 @@ import { useAdmin } from "@/hooks/useAdmin";
 
 type Profile = Tables<"profiles">;
 
-const primaryMobileNav = [
-  { to: "/dashboard", label: "Accueil", icon: LayoutDashboard, end: true },
-  { to: "/dashboard/page", label: "Ma Page", icon: User },
-  { to: "/dashboard/liens", label: "Liens", icon: Link2 },
-  { to: "/dashboard/apparence", label: "Design", icon: Palette },
-];
-
-const allMenuSections = [
-  { to: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard, color: "text-sky-500 bg-sky-500/10" },
-  { to: "/dashboard/page", label: "Ma Page & Blocs", icon: User, color: "text-violet-500 bg-violet-500/10" },
-  { to: "/dashboard/liens", label: "Mes Liens", icon: Link2, color: "text-blue-500 bg-blue-500/10" },
-  { to: "/dashboard/apparence", label: "Apparence & Thèmes", icon: Palette, color: "text-fuchsia-500 bg-fuchsia-500/10" },
-  { to: "/dashboard/modeles", label: "Modèles Pro", icon: LayoutTemplate, color: "text-amber-500 bg-amber-500/10" },
-  { to: "/dashboard/boutique", label: "Ma Boutique", icon: ShoppingBag, color: "text-emerald-500 bg-emerald-500/10" },
-  { to: "/dashboard/portefeuille", label: "Portefeuille", icon: Wallet, color: "text-teal-500 bg-teal-500/10" },
-  { to: "/dashboard/analytics", label: "Statistiques", icon: BarChart3, color: "text-indigo-500 bg-indigo-500/10" },
-  { to: "/dashboard/integrations", label: "Intégrations", icon: Plug, color: "text-cyan-500 bg-cyan-500/10" },
-  { to: "/dashboard/abonnement", label: "Abonnement", icon: Crown, color: "text-amber-600 bg-amber-500/15" },
-  { to: "/dashboard/parametres", label: "Paramètres", icon: Settings, color: "text-slate-500 bg-slate-500/10" },
+const menuCategories = [
+  {
+    title: "Mon Portfolio",
+    items: [
+      { to: "/dashboard", label: "Tableau de bord", icon: Home },
+      { to: "/dashboard/profil", label: "Paramètres du profil", icon: UserCircle2 },
+      { to: "/dashboard/page", label: "Blocs & Contenu", icon: LayoutGrid },
+      { to: "/dashboard/liens", label: "Mes Liens", icon: Link2 },
+      { to: "/dashboard/apparence", label: "Apparence", icon: Palette },
+      { to: "/dashboard/modeles", label: "Modèles", icon: LayoutTemplate },
+    ],
+  },
+  {
+    title: "Vendre & Audience",
+    items: [
+      { to: "/dashboard/boutique", label: "Ma Boutique", icon: Store },
+      { to: "/dashboard/portefeuille", label: "Portefeuille", icon: Wallet },
+      { to: "/dashboard/analytics", label: "Statistiques", icon: BarChart3 },
+    ],
+  },
+  {
+    title: "Compte & Outils",
+    items: [
+      { to: "/dashboard/abonnement", label: "Abonnement", icon: Crown },
+      { to: "/dashboard/parametres", label: "Compte", icon: Settings },
+      { to: "/dashboard/aide", label: "Aide", icon: HelpCircle },
+      { to: "/dashboard/support", label: "Support", icon: MessageSquare },
+      { to: "/dashboard/integrations", label: "Intégrations", icon: Plug },
+      { to: "/dashboard/heatmap", label: "Heatmap", icon: Activity },
+      { to: "/dashboard/equipe", label: "Équipe", icon: Users },
+      { to: "/dashboard/api", label: "API", icon: Zap },
+    ],
+  },
 ];
 
 interface Props {
@@ -128,15 +149,25 @@ export function MobileBottomNav({
     } else if (data) {
       onProfileCreated(data);
       setShowSwitcher(false);
-      navigate("/dashboard/page");
+      navigate("/dashboard/profil");
       toast({ title: "Nouvelle page créée", description: `/${username}` });
     }
     setCreating(false);
   };
 
+  const studioActive =
+    location.pathname.startsWith("/dashboard/page") ||
+    location.pathname.startsWith("/dashboard/liens") ||
+    location.pathname.startsWith("/dashboard/apparence") ||
+    location.pathname.startsWith("/dashboard/modeles");
+  const profileActive = location.pathname.startsWith("/dashboard/profil");
+  const shopActive =
+    location.pathname.startsWith("/dashboard/boutique") ||
+    location.pathname.startsWith("/dashboard/portefeuille");
+
   return (
     <>
-      {/* Full Navigation Drawer on Mobile */}
+      {/* Structured Mobile Menu Sheet */}
       <AnimatePresence>
         {showMenuDrawer && (
           <>
@@ -144,30 +175,57 @@ export function MobileBottomNav({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="md:hidden fixed inset-0 z-[55] bg-black/40 backdrop-blur-xs"
+              className="md:hidden fixed inset-0 z-[55] bg-obsidian/50 backdrop-blur-xs"
               onClick={() => setShowMenuDrawer(false)}
             />
             <motion.div
-              initial={{ opacity: 0, y: 80 }}
+              initial={{ opacity: 0, y: 60 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 80 }}
-              transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-              className="md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-[56] rounded-3xl border border-border/80 shadow-2xl overflow-hidden bg-card/98 backdrop-blur-2xl p-4 space-y-3"
+              exit={{ opacity: 0, y: 60 }}
+              transition={{ duration: 0.22 }}
+              className="md:hidden fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-[56] rounded-xl border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-4 space-y-3 max-h-[75vh] flex flex-col"
             >
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 shrink-0">
                 <div>
-                  <p className="font-dm font-bold text-sm text-foreground">
-                    Navigation rapide
+                  <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    Menu du Studio
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Accède à tous tes outils AvyLink
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Accès rapide à toutes les sections
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowMenuDrawer(false)}
-                  className="p-1.5 rounded-xl bg-secondary text-muted-foreground hover:text-foreground"
+                  className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Quick Create Row */}
+              <div className="grid grid-cols-2 gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMenuDrawer(false);
+                    navigate("/dashboard/page?add=1");
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-light-primary text-light-on-primary text-xs font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ajouter un bloc</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMenuDrawer(false);
+                    navigate("/dashboard/boutique");
+                  }}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface text-xs font-medium"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Nouveau produit</span>
                 </button>
               </div>
 
@@ -177,94 +235,99 @@ export function MobileBottomNav({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setShowMenuDrawer(false)}
-                  className="flex items-center justify-between p-3 rounded-2xl gradient-cta text-primary-foreground shadow-sm"
+                  className="flex items-center justify-between p-2.5 rounded-lg bg-obsidian text-on-obsidian shrink-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {activeProfile.avatar_url ? (
                       <img
                         src={activeProfile.avatar_url}
                         alt=""
-                        className="w-8 h-8 rounded-full object-cover border border-white/40"
+                        className="w-8 h-8 rounded-md object-cover border border-white/20"
                       />
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">
+                      <div className="w-8 h-8 rounded-md bg-light-primary flex items-center justify-center text-xs font-semibold text-white">
                         {(activeProfile.display_name || activeProfile.username || "U")[0].toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">
-                        Voir mon portfolio public
+                      <p className="text-xs font-medium truncate">
+                        Ouvrir mon portfolio public
                       </p>
-                      <p className="text-[10px] opacity-85 truncate">
+                      <p className="font-mono text-[11px] text-obsidian-muted truncate">
                         /u/{activeProfile.username}
                       </p>
                     </div>
                   </div>
-                  <ExternalLink className="w-4 h-4 flex-shrink-0" />
+                  <ExternalLink className="w-4 h-4 shrink-0" />
                 </a>
               )}
 
-              <div className="grid grid-cols-3 gap-2 max-h-[52vh] overflow-y-auto py-1">
-                {allMenuSections.map((item) => {
-                  const active =
-                    item.to === "/dashboard"
-                      ? location.pathname === "/dashboard"
-                      : location.pathname.startsWith(item.to);
-                  return (
-                    <button
-                      key={item.to}
-                      onClick={() => {
-                        setShowMenuDrawer(false);
-                        navigate(item.to);
-                      }}
-                      className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl border text-center transition-all active:scale-95 ${
-                        active
-                          ? "border-primary bg-primary/10 text-primary shadow-xs"
-                          : "border-border/50 bg-secondary/30 text-foreground hover:border-primary/30"
-                      }`}
-                    >
-                      <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center ${item.color}`}
-                      >
-                        <item.icon className="w-4.5 h-4.5" />
-                      </div>
-                      <span className="text-[11px] font-semibold leading-tight line-clamp-1">
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="overflow-y-auto space-y-4 pr-1 flex-1">
+                {menuCategories.map((cat) => (
+                  <div key={cat.title} className="space-y-1.5">
+                    <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant px-1">
+                      {cat.title}
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {cat.items.map((item) => {
+                        const active =
+                          item.to === "/dashboard"
+                            ? location.pathname === "/dashboard"
+                            : location.pathname.startsWith(item.to);
+                        return (
+                          <button
+                            type="button"
+                            key={item.to}
+                            onClick={() => {
+                              setShowMenuDrawer(false);
+                              navigate(item.to);
+                            }}
+                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-lg border text-center transition-colors ${
+                              active
+                                ? "border-light-primary bg-cobalt-soft/60 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary"
+                                : "border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface"
+                            }`}
+                          >
+                            <item.icon className="w-4 h-4" />
+                            <span className="text-[11px] font-medium leading-tight line-clamp-2">
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
                 {isAdmin && (
                   <button
+                    type="button"
                     onClick={() => {
                       setShowMenuDrawer(false);
                       navigate("/dashboard/admin");
                     }}
-                    className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-center transition-all active:scale-95"
+                    className="w-full flex items-center justify-center gap-2 p-2.5 rounded-lg border border-rose-accent/30 bg-rose-soft text-rose-accent text-xs font-medium"
                   >
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-rose-500/20">
-                      <ShieldCheck className="w-4.5 h-4.5" />
-                    </div>
-                    <span className="text-[11px] font-bold leading-tight">
-                      Admin
-                    </span>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Espace Administration</span>
                   </button>
                 )}
               </div>
 
               <button
+                type="button"
                 onClick={() => {
                   setShowMenuDrawer(false);
                   setShowSwitcher(true);
                 }}
-                className="w-full py-2.5 px-3 rounded-xl border border-border/60 bg-secondary/50 text-xs font-bold text-foreground flex items-center justify-between"
+                className="w-full py-2 px-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-xs font-medium text-light-on-surface dark:text-dark-on-surface flex items-center justify-between shrink-0"
               >
                 <span className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-primary" />
+                  <Layers className="w-4 h-4 text-light-primary dark:text-dark-primary" />
                   Changer ou créer une page
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">
-                  {profiles.length} page{profiles.length > 1 ? "s" : ""}
+                <span className="font-mono text-[11px] text-light-primary">
+                  {profiles.length}
                 </span>
               </button>
             </motion.div>
@@ -272,7 +335,7 @@ export function MobileBottomNav({
         )}
       </AnimatePresence>
 
-      {/* Page switcher overlay */}
+      {/* Page Switcher Overlay */}
       <AnimatePresence>
         {showSwitcher && (
           <>
@@ -280,28 +343,28 @@ export function MobileBottomNav({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="md:hidden fixed inset-0 z-[55] bg-black/30 backdrop-blur-sm"
+              className="md:hidden fixed inset-0 z-[55] bg-obsidian/50 backdrop-blur-xs"
               onClick={() => setShowSwitcher(false)}
             />
             <motion.div
               initial={{ opacity: 0, y: 60 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 60 }}
-              transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
-              className="md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-[56] rounded-2xl border border-border/80 shadow-2xl overflow-hidden bg-card/95 backdrop-blur-2xl"
+              className="md:hidden fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-[56] rounded-xl border border-light-outline-variant dark:border-dark-outline-variant shadow-2xl overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest"
             >
-              <div className="px-4 py-3 border-b border-border/40 flex items-center justify-between">
+              <div className="px-4 py-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-foreground">
+                  <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
                     Mes pages
                   </p>
-                  <p className="text-[10px] text-muted-foreground">
+                  <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {profiles.length} page{profiles.length > 1 ? "s" : ""}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowSwitcher(false)}
-                  className="p-1 rounded-lg hover:bg-secondary text-muted-foreground"
+                  className="p-1.5 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -309,6 +372,7 @@ export function MobileBottomNav({
               <div className="py-1.5 max-h-48 overflow-y-auto">
                 {profiles.map((p) => (
                   <button
+                    type="button"
                     key={p.id}
                     onClick={() => {
                       onSwitchProfile(p);
@@ -316,50 +380,50 @@ export function MobileBottomNav({
                     }}
                     className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${
                       p.id === activeProfile?.id
-                        ? "bg-primary/8 text-primary"
-                        : "text-foreground hover:bg-secondary/60"
+                        ? "bg-cobalt-soft/50 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary"
+                        : "text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low"
                     }`}
                   >
-                    <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <FileText className="w-3.5 h-3.5 text-primary" />
+                    <div className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-light-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium truncate">
                         {p.display_name || p.username || "Sans nom"}
                       </p>
                       {p.username && (
-                        <p className="text-[10px] text-muted-foreground">
+                        <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           /{p.username}
                         </p>
                       )}
                     </div>
                     {p.id === activeProfile?.id && (
-                      <Check className="w-4 h-4 text-primary flex-shrink-0" />
+                      <Check className="w-4 h-4 text-light-primary shrink-0" />
                     )}
                   </button>
                 ))}
               </div>
-              <div className="p-2 border-t border-border/40 bg-secondary/30">
+              <div className="p-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
                 {isPaid ? (
                   <button
+                    type="button"
                     onClick={createPage}
                     disabled={creating || !canCreate}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold text-primary border border-dashed border-primary/40 hover:bg-primary/5"
+                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium text-light-primary border border-dashed border-light-primary/40 hover:bg-cobalt-soft/40"
                   >
-                    <Plus className="w-3.5 h-3.5" />{" "}
-                    {canCreate
-                      ? "Ajouter une page"
-                      : `Limite ${limit} pages atteinte`}
+                    <Plus className="w-4 h-4" />
+                    {canCreate ? "Ajouter une page" : `Limite ${limit} pages atteinte`}
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => {
                       setShowSwitcher(false);
                       navigate("/dashboard/abonnement");
                     }}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold gradient-cta text-primary-foreground"
+                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium bg-light-primary text-light-on-primary"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Débloquer le mode multipage
+                    <Plus className="w-4 h-4" /> Débloquer le mode multipage
                   </button>
                 )}
               </div>
@@ -368,111 +432,98 @@ export function MobileBottomNav({
         )}
       </AnimatePresence>
 
-      {/* Modern Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-inset-bottom bg-card/92 backdrop-blur-2xl border-t border-border/70 shadow-[0_-4px_24px_rgba(0,0,0,0.06)]">
-        <div className="flex items-stretch px-1">
-          {primaryMobileNav.map((item) => {
-            const isActive = item.end
-              ? location.pathname === item.to
-              : location.pathname.startsWith(item.to);
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => {
-                  setShowMenuDrawer(false);
-                  setShowSwitcher(false);
-                }}
-                className="flex-1 flex flex-col items-center justify-center py-2 gap-0.5 relative"
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="mobile-tab"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-b-full gradient-cta"
-                    transition={{ type: "spring", bounce: 0.25, duration: 0.5 }}
-                  />
-                )}
-                <div
-                  className={`p-1 rounded-xl transition-all ${
-                    isActive
-                      ? "bg-primary/12 text-primary scale-105"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <item.icon className="w-4.5 h-4.5" />
-                </div>
-                <span
-                  className={`text-[10px] font-semibold tracking-tight transition-colors ${
-                    isActive ? "text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  {item.label}
-                </span>
-              </NavLink>
-            );
-          })}
+      {/* Clean 5-Item Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigation principale"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-inset-bottom bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-lowest/95 backdrop-blur-md border-t border-light-outline-variant/80 dark:border-dark-outline-variant px-2 py-1.5"
+      >
+        <div className="grid grid-cols-5 items-center">
+          <NavLink
+            to="/dashboard"
+            end
+            onClick={() => {
+              setShowMenuDrawer(false);
+              setShowSwitcher(false);
+            }}
+            className={({ isActive }) =>
+              `flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+                isActive
+                  ? "text-light-primary dark:text-dark-primary"
+                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              }`
+            }
+          >
+            <Home className="w-[18px] h-[18px]" />
+            <span>Accueil</span>
+          </NavLink>
 
-          {/* Boutique shortcut */}
+          <NavLink
+            to="/dashboard/profil"
+            onClick={() => {
+              setShowMenuDrawer(false);
+              setShowSwitcher(false);
+            }}
+            className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              profileActive
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
+          >
+            <UserCircle2 className="w-[18px] h-[18px]" />
+            <span>Profil</span>
+          </NavLink>
+
+          <NavLink
+            to="/dashboard/page"
+            onClick={() => {
+              setShowMenuDrawer(false);
+              setShowSwitcher(false);
+            }}
+            className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              studioActive
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
+          >
+            <LayoutGrid className="w-[18px] h-[18px]" />
+            <span>Page</span>
+          </NavLink>
+
           <NavLink
             to="/dashboard/boutique"
             onClick={() => {
               setShowMenuDrawer(false);
               setShowSwitcher(false);
             }}
-            className="flex-1 flex flex-col items-center justify-center py-2 gap-0.5 relative"
+            className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              shopActive
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
           >
-            {location.pathname.startsWith("/dashboard/boutique") && (
-              <motion.div
-                layoutId="mobile-tab"
-                className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-b-full gradient-cta"
-              />
-            )}
-            <div
-              className={`p-1 rounded-xl transition-all ${
-                location.pathname.startsWith("/dashboard/boutique")
-                  ? "bg-primary/12 text-primary scale-105"
-                  : "text-muted-foreground"
-              }`}
-            >
-              <ShoppingBag className="w-4.5 h-4.5" />
-            </div>
-            <span
-              className={`text-[10px] font-semibold tracking-tight ${
-                location.pathname.startsWith("/dashboard/boutique")
-                  ? "text-primary"
-                  : "text-muted-foreground"
-              }`}
-            >
-              Boutique
-            </span>
+            <Store className="w-[18px] h-[18px]" />
+            <span>Boutique</span>
           </NavLink>
 
-          {/* Full Menu button */}
           <button
             type="button"
+            aria-label="Ouvrir le menu complet"
             onClick={() => {
               setShowSwitcher(false);
               setShowMenuDrawer(!showMenuDrawer);
             }}
-            className="flex-1 flex flex-col items-center justify-center py-2 gap-0.5 relative"
+            className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition-colors ${
+              showMenuDrawer
+                ? "text-light-primary dark:text-dark-primary"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            }`}
           >
-            <div
-              className={`p-1 rounded-xl transition-all ${
-                showMenuDrawer
-                  ? "gradient-cta text-primary-foreground shadow-xs"
-                  : "text-muted-foreground"
-              }`}
-            >
-              <LayoutGrid className="w-4.5 h-4.5" />
-            </div>
-            <span
-              className={`text-[10px] font-semibold tracking-tight ${
-                showMenuDrawer ? "text-primary font-bold" : "text-muted-foreground"
-              }`}
-            >
-              Menu
-            </span>
+            {showMenuDrawer ? (
+              <X className="w-[18px] h-[18px]" />
+            ) : (
+              <Menu className="w-[18px] h-[18px]" />
+            )}
+            <span>Menu</span>
           </button>
         </div>
       </nav>

@@ -5,7 +5,6 @@ import {
   ExternalLink,
   GripVertical,
   Loader2,
-  ArrowRight,
   Check,
   Link2,
   Sparkles,
@@ -20,7 +19,7 @@ import {
   getPlatformColor,
 } from "@/lib/metadata";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
+import { StudioTabs } from "@/components/dashboard/StudioTabs";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -29,19 +28,6 @@ type ProfileLink = Tables<"profile_links">;
 interface Props {
   profile: Profile | null;
 }
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.08,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
 
 export default function DashboardLinks({ profile }: Props) {
   const { toast } = useToast();
@@ -114,10 +100,10 @@ export default function DashboardLinks({ profile }: Props) {
     setLinks((prev) => [...prev, newLink]);
     setUrl("");
     setPreview(null);
-    toast({ title: "✅ Lien ajouté !" });
+    toast({ title: "Lien ajouté !" });
 
     try {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from("profile_links")
         .insert({
           profile_id: profile.id,
@@ -134,7 +120,7 @@ export default function DashboardLinks({ profile }: Props) {
           prev.map((l) => (l.id === tempId ? (data as ProfileLink) : l)),
         );
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Error inserting profile link:", err);
     }
   };
@@ -170,299 +156,251 @@ export default function DashboardLinks({ profile }: Props) {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-5">
-      {/* Add link */}
-      <motion.div
-        custom={0}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5 relative overflow-hidden"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        <div
-          className="absolute top-0 right-0 w-32 h-32 rounded-full opacity-[0.03] -translate-y-1/2 translate-x-1/4"
-          style={{ background: "var(--gradient-cta)" }}
-        />
+    <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-5">
+      <StudioTabs />
 
-        <h3 className="font-dm font-bold text-base text-foreground mb-1 flex items-center gap-2 relative">
-          <div className="w-8 h-8 rounded-xl gradient-cta flex items-center justify-center shadow-sm">
-            <Plus className="w-4 h-4 text-primary-foreground" />
+      {/* Add link card */}
+      <section className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <Plus className="w-5 h-5" />
           </div>
-          Ajouter un lien
-        </h3>
-        <p className="text-xs text-muted-foreground mb-4 ml-10">
-          Colle n'importe quel lien — YouTube, Spotify, Instagram, site web...
-        </p>
+          <div>
+            <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+              Ajouter un lien intelligent
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Colle n'importe quel lien — YouTube, Spotify, Instagram, site web...
+            </p>
+          </div>
+        </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <Input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://youtube.com/watch?v=..."
-            className="flex-1 rounded-xl border-border/60 focus:border-primary/40"
+            className="flex-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant/70 dark:border-dark-outline-variant h-11"
             onKeyDown={(e) => e.key === "Enter" && handleExtract()}
           />
-          <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-            <Button
-              onClick={handleExtract}
-              disabled={isExtracting || !url.trim()}
-              className="gradient-cta text-primary-foreground rounded-xl px-5 gap-1.5 flex-shrink-0 shadow-sm"
-            >
-              {isExtracting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
-              {isExtracting ? "..." : "Analyser"}
-            </Button>
-          </motion.div>
+          <Button
+            onClick={handleExtract}
+            disabled={isExtracting || !url.trim()}
+            className="rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary px-6 h-11 font-label text-label-lg gap-2 shrink-0"
+          >
+            {isExtracting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
+            <span>{isExtracting ? "Analyse..." : "Analyser"}</span>
+          </Button>
         </div>
 
-        {/* Preview */}
-        <AnimatePresence>
-          {preview &&
-            (() => {
-              const meta = preview as {
-                url: string;
-                title: string;
-                description: string;
-                image: string;
-                platform: string;
-                siteName: string;
-              };
-              const platform = meta.platform || "website";
-              const icon = getPlatformIcon(platform);
-              const color = getPlatformColor(platform);
-              const label = getPlatformLabel(platform);
-              return (
-                <motion.div
-                  initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                  className="mt-4 rounded-2xl border border-primary/20 overflow-hidden"
-                  style={{
-                    background:
-                      "linear-gradient(135deg, hsl(204 94% 52% / 0.04), hsl(204 94% 52% / 0.08))",
-                  }}
-                >
-                  {meta.image && (
-                    <img
-                      src={meta.image}
-                      alt={meta.title}
-                      className="w-full h-36 object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                      }}
-                    />
-                  )}
-                  <div className="p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-base">{icon}</span>
-                      <span
-                        className="text-xs font-bold px-2.5 py-0.5 rounded-full"
-                        style={{ backgroundColor: `${color}15`, color }}
-                      >
-                        {label}
-                      </span>
-                    </div>
-                    <p className="font-dm font-bold text-sm text-foreground mb-1 line-clamp-2">
-                      {meta.title || "Sans titre"}
-                    </p>
-                    {meta.description && (
-                      <p className="text-xs text-muted-foreground line-clamp-2 mb-3">
-                        {meta.description}
-                      </p>
-                    )}
-                    <div className="flex gap-2">
-                      <motion.div
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        className="flex-1"
-                      >
-                        <Button
-                          size="sm"
-                          className="w-full gradient-cta text-primary-foreground rounded-xl shadow-sm"
-                          onClick={handleAddLink}
-                        >
-                          <Plus className="w-3.5 h-3.5 mr-1" /> Ajouter
-                        </Button>
-                      </motion.div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="rounded-xl"
-                        onClick={() => {
-                          setPreview(null);
-                          setUrl("");
-                        }}
-                      >
-                        Annuler
-                      </Button>
-                    </div>
+        {preview &&
+          (() => {
+            const meta = preview as {
+              url: string;
+              title: string;
+              description: string;
+              image: string;
+              platform: string;
+            };
+            const platform = meta.platform || "website";
+            const icon = getPlatformIcon(platform);
+            const color = getPlatformColor(platform);
+            const label = getPlatformLabel(platform);
+            return (
+              <div className="rounded-xl border border-light-primary/30 bg-cobalt-soft/30 dark:bg-dark-primary/10 overflow-hidden">
+                {meta.image && (
+                  <img
+                    src={meta.image}
+                    alt={meta.title}
+                    className="w-full h-36 object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                )}
+                <div className="p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">{icon}</span>
+                    <span
+                      className="font-mono text-mono-sm px-2.5 py-0.5 rounded-full"
+                      style={{ backgroundColor: `${color}15`, color }}
+                    >
+                      {label}
+                    </span>
                   </div>
-                </motion.div>
-              );
-            })()}
-        </AnimatePresence>
-      </motion.div>
+                  <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+                    {meta.title || "Sans titre"}
+                  </p>
+                  {meta.description && (
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+                      {meta.description}
+                    </p>
+                  )}
+                  <div className="flex gap-2 pt-1">
+                    <Button
+                      size="sm"
+                      onClick={handleAddLink}
+                      className="flex-1 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-sm"
+                    >
+                      <Plus className="w-4 h-4 mr-1" /> Ajouter à ma page
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => {
+                        setPreview(null);
+                        setUrl("");
+                      }}
+                    >
+                      Annuler
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+      </section>
 
       {/* Links list */}
-      <motion.div
-        custom={1}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-dm font-bold text-base text-foreground flex items-center gap-2">
-            <Link2 className="w-4 h-4 text-primary" />
-            Mes liens
-            <span className="text-xs text-muted-foreground font-normal ml-1 px-2 py-0.5 rounded-full bg-secondary border border-border/40">
-              {links.length}
-            </span>
-          </h3>
+      <section className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+            <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+              Mes liens
+            </h3>
+          </div>
+          <span className="font-mono text-mono-sm px-2.5 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+            {links.length}
+          </span>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            <Loader2 className="w-6 h-6 animate-spin text-light-primary dark:text-dark-primary" />
           </div>
         ) : links.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center py-12 border-2 border-dashed border-border/40 rounded-2xl"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-primary/5 flex items-center justify-center mx-auto mb-3">
-              <Link2 className="w-7 h-7 text-primary/30" />
+          <div className="text-center py-10 border-2 border-dashed border-light-outline-variant dark:border-dark-outline-variant rounded-xl">
+            <div className="w-12 h-12 rounded-full bg-cobalt-soft text-light-primary flex items-center justify-center mx-auto mb-3">
+              <Link2 className="w-6 h-6" />
             </div>
-            <p className="font-medium text-foreground text-sm">
+            <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
               Aucun lien pour l'instant
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
               Ajoute ton premier lien en collant une URL ci-dessus
             </p>
-          </motion.div>
+          </div>
         ) : (
-          <div className="space-y-2">
-            <AnimatePresence>
-              {links.map((link, i) => {
-                const platform = link.icon || "website";
-                const icon = getPlatformIcon(platform);
-                const color = getPlatformColor(platform);
-                const isEditing = editingId === link.id;
+          <div className="space-y-2.5">
+            {links.map((link) => {
+              const platform = link.icon || "website";
+              const icon = getPlatformIcon(platform);
+              const color = getPlatformColor(platform);
+              const isEditing = editingId === link.id;
 
-                return (
-                  <motion.div
-                    key={link.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 20, height: 0 }}
-                    transition={{ delay: i * 0.03, duration: 0.3 }}
-                    whileHover={{ scale: 1.01 }}
-                    className={`flex items-center gap-3 p-3 rounded-2xl border transition-all ${
-                      link.is_active
-                        ? "bg-secondary/30 border-border/40 hover:border-primary/20 hover:shadow-sm"
-                        : "bg-muted/10 border-border/20 opacity-50"
-                    }`}
+              return (
+                <article
+                  key={link.id}
+                  className={`flex items-center gap-3 p-3.5 rounded-xl border transition-colors ${
+                    link.is_active
+                      ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-light-outline-variant/80 dark:border-dark-outline-variant hover:border-light-primary"
+                      : "bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/40 border-light-outline-variant/40 dark:border-dark-outline-variant/40 opacity-55"
+                  }`}
+                >
+                  <GripVertical className="w-4 h-4 text-light-on-surface-variant/40 flex-shrink-0 cursor-grab" />
+                  <div
+                    className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-lg border border-light-outline-variant/40 dark:border-dark-outline-variant/40"
+                    style={{ backgroundColor: `${color}15` }}
                   >
-                    <GripVertical className="w-4 h-4 text-muted-foreground/30 flex-shrink-0 cursor-grab" />
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-lg shadow-sm border border-border/20"
-                      style={{ backgroundColor: `${color}10` }}
-                    >
-                      {icon}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      {isEditing ? (
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                            className="h-8 text-xs rounded-xl"
-                            onKeyDown={(e) =>
-                              e.key === "Enter" && handleEditSave(link.id)
-                            }
-                            autoFocus
-                          />
-                          <motion.button
-                            whileTap={{ scale: 0.9 }}
-                            onClick={() => handleEditSave(link.id)}
-                            className="p-1.5 text-primary rounded-lg hover:bg-primary/10"
-                          >
-                            <Check className="w-4 h-4" />
-                          </motion.button>
-                        </div>
-                      ) : (
-                        <>
-                          <p
-                            className="text-sm font-semibold text-foreground truncate cursor-pointer hover:text-primary transition-colors"
-                            onClick={() => {
-                              setEditingId(link.id);
-                              setEditTitle(link.title);
-                            }}
-                          >
-                            {link.title}
-                          </p>
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {link.url}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {/* Toggle */}
-                      <button
-                        onClick={() => handleToggle(link)}
-                        className={`w-9 h-5 rounded-full transition-all relative ${link.is_active ? "bg-primary shadow-sm" : "bg-muted"}`}
-                      >
-                        <motion.span
-                          animate={{ left: link.is_active ? 16 : 2 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 30,
-                          }}
-                          className="absolute top-0.5 w-4 h-4 bg-white rounded-full shadow-sm"
-                          style={{ position: "absolute" }}
+                    {icon}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    {isEditing ? (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className="h-8 text-xs rounded-lg"
+                          onKeyDown={(e) =>
+                            e.key === "Enter" && handleEditSave(link.id)
+                          }
+                          autoFocus
                         />
-                      </button>
-                      {/* Click count */}
-                      <span className="text-[11px] font-semibold text-muted-foreground min-w-[24px] text-center tabular-nums">
-                        {link.click_count}
-                      </span>
-                      <a
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-primary transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                      <motion.button
-                        whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => handleDelete(link.id)}
-                        disabled={deletingId === link.id}
-                        className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      >
-                        {deletingId === link.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                      </motion.button>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
+                        <button
+                          type="button"
+                          onClick={() => handleEditSave(link.id)}
+                          className="p-1.5 text-light-primary rounded-lg hover:bg-cobalt-soft"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <p
+                          className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate cursor-pointer hover:text-light-primary transition-colors"
+                          onClick={() => {
+                            setEditingId(link.id);
+                            setEditTitle(link.title);
+                          }}
+                        >
+                          {link.title}
+                        </p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                          {link.url}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!!link.is_active}
+                      onClick={() => handleToggle(link)}
+                      className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors ${
+                        link.is_active
+                          ? "bg-light-primary justify-end"
+                          : "bg-light-surface-container dark:bg-dark-surface-container justify-start"
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                    </button>
+                    <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary min-w-[26px] text-center tabular-nums">
+                      {link.click_count}
+                    </span>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant hover:text-light-primary transition-colors"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(link.id)}
+                      disabled={deletingId === link.id}
+                      className="p-1.5 rounded-full hover:bg-rose-soft text-light-on-surface-variant hover:text-rose-accent transition-colors"
+                    >
+                      {deletingId === link.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
-      </motion.div>
+      </section>
     </div>
   );
 }

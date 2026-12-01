@@ -4,10 +4,10 @@ import { useAuth } from "@/hooks/useAuth";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import Features from "@/components/Features";
-import Pricing from "@/components/Pricing";
 import ProfileDemo from "@/components/ProfileDemo";
-import CTA from "@/components/CTA";
+import Pricing from "@/components/Pricing";
 import Reviews from "@/components/Reviews";
+import CTA from "@/components/CTA";
 import Footer from "@/components/Footer";
 
 const Index = () => {
@@ -23,15 +23,15 @@ const Index = () => {
   if (loading) return null;
 
   return (
-    <div className="min-h-screen font-inter">
+    <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
       <Navbar />
-      <main>
+      <main id="top" className="flex-1 flex flex-col">
         <Hero />
         <Features />
         <ProfileDemo />
         <Pricing />
-        <CTA />
         <Reviews />
+        <CTA />
       </main>
       <Footer />
     </div>

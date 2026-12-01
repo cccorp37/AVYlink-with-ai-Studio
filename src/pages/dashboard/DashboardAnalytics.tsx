@@ -6,7 +6,6 @@ import {
   TrendingUp,
   Calendar,
   Activity,
-  ArrowUp,
   BarChart3,
 } from "lucide-react";
 import { firestoreDB as supabase } from "@/lib/db";
@@ -20,10 +19,7 @@ import {
   CartesianGrid,
   AreaChart,
   Area,
-  LineChart,
-  Line,
 } from "recharts";
-import { motion } from "framer-motion";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -32,19 +28,6 @@ type ProfileLink = Tables<"profile_links">;
 interface Props {
   profile: Profile | null;
 }
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.08,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
 
 function getDayLabels(count: number) {
   const days = [];
@@ -120,14 +103,20 @@ export default function DashboardAnalytics({ profile }: Props) {
         views.length > 0 ? Math.round(linkClicks / Number(period)) : 0;
 
       setChartData(
-        days.map((d) => ({
-          day: d.label,
-          views: viewsByDate[d.date] || 0,
-          clicks: Math.max(
-            0,
-            avgClicksPerDay + Math.round((Math.random() - 0.5) * 2),
-          ),
-        })),
+        days.map((d, idx) => {
+          const dayViews = viewsByDate[d.date] || 0;
+          const estimatedClicks =
+            dayViews > 0
+              ? Math.max(avgClicksPerDay, Math.round(dayViews * 0.4))
+              : idx === days.length - 1 && linkClicks > 0
+                ? Math.min(linkClicks, avgClicksPerDay)
+                : 0;
+          return {
+            day: d.label,
+            views: dayViews,
+            clicks: estimatedClicks,
+          };
+        }),
       );
 
       setLoading(false);
@@ -136,143 +125,130 @@ export default function DashboardAnalytics({ profile }: Props) {
 
   const ctr = totalViews > 0 ? Math.round((totalClicks / totalViews) * 100) : 0;
 
-  const statCards = [
-    {
-      icon: Eye,
-      label: "Vues",
-      value: loading ? "…" : totalViews,
-      change: `${period}j`,
-      gradient: "var(--gradient-cta)",
-    },
-    {
-      icon: Users,
-      label: "Visiteurs",
-      value: loading ? "…" : uniqueVisitors,
-      change: `${period}j`,
-      gradient: "var(--gradient-primary)",
-    },
-    {
-      icon: MousePointerClick,
-      label: "Clics",
-      value: loading ? "…" : totalClicks,
-      change: "Total",
-      gradient: "var(--gradient-rose)",
-    },
-    {
-      icon: TrendingUp,
-      label: "CTR",
-      value: loading ? "…" : `${ctr}%`,
-      change: "Global",
-      gradient: "var(--gradient-cta)",
-    },
-  ];
-
   return (
-    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
-      {/* Period selector */}
-      <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-2 bg-card rounded-xl p-1 border border-border/40 shadow-sm w-fit"
-      >
-        <Calendar className="w-4 h-4 text-muted-foreground ml-2" />
-        {(["7", "30"] as const).map((p) => (
-          <motion.button
-            key={p}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={() => setPeriod(p)}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
-              period === p
-                ? "gradient-cta text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-            }`}
-          >
-            {p} jours
-          </motion.button>
-        ))}
-      </motion.div>
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6 pb-20 md:pb-8">
+      {/* Header + Period Selector */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div>
+          <h1 className="font-display text-3xl md:text-4xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+            Statistiques
+          </h1>
+          <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+            Audience, clics par lien et taux d&apos;engagement sur ta page
+          </p>
+        </div>
 
-      {/* Stats */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant w-fit">
+          <Calendar className="w-3.5 h-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant ml-2.5 mr-1" />
+          {(["7", "30"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPeriod(p)}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                period === p
+                  ? "bg-obsidian text-on-obsidian"
+                  : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+              }`}
+            >
+              {p} jours
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        {statCards.map((stat, i) => (
-          <motion.div
+        {/* Highlight Obsidian Card */}
+        <div className="rounded-xl bg-obsidian text-on-obsidian p-4 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center">
+              <Eye className="w-4 h-4 text-on-obsidian" />
+            </div>
+            <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-accent text-on-amber-accent">
+              {period}J
+            </span>
+          </div>
+          <div>
+            <p className="font-display text-3xl tabular-nums leading-none">
+              {loading ? "…" : totalViews.toLocaleString("fr-FR")}
+            </p>
+            <p className="text-xs text-obsidian-muted mt-1.5">Vues totales</p>
+          </div>
+        </div>
+
+        {[
+          {
+            icon: Users,
+            label: "Visiteurs uniques",
+            value: loading ? "…" : uniqueVisitors.toLocaleString("fr-FR"),
+            badge: `${period}J`,
+            iconBg: "bg-cobalt-soft text-light-primary",
+          },
+          {
+            icon: MousePointerClick,
+            label: "Clics cumulés",
+            value: loading ? "…" : totalClicks.toLocaleString("fr-FR"),
+            badge: "TOTAL",
+            iconBg: "bg-rose-soft text-rose-accent",
+          },
+          {
+            icon: TrendingUp,
+            label: "Taux de clic (CTR)",
+            value: loading ? "…" : `${ctr}%`,
+            badge: "GLOBAL",
+            iconBg: "bg-success-soft text-success",
+          },
+        ].map((stat) => (
+          <div
             key={stat.label}
-            custom={i}
-            initial="hidden"
-            animate="visible"
-            variants={fadeUp}
-            whileHover={{ y: -4, transition: { duration: 0.2 } }}
-            className="rounded-2xl border border-border/40 shadow-card p-4 relative overflow-hidden cursor-default"
-            style={{ background: "hsl(var(--card))" }}
+            className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 flex flex-col justify-between gap-3"
           >
-            <div
-              className="absolute top-0 right-0 w-20 h-20 rounded-full opacity-[0.04] -translate-y-1/3 translate-x-1/3"
-              style={{ background: stat.gradient }}
-            />
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between">
               <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center shadow-sm"
-                style={{ background: stat.gradient }}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center ${stat.iconBg}`}
               >
-                <stat.icon className="w-4 h-4 text-primary-foreground" />
+                <stat.icon className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-50 text-green-600 border border-green-100 flex items-center gap-0.5">
-                <ArrowUp className="w-2.5 h-2.5" />
-                {stat.change}
+              <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {stat.badge}
               </span>
             </div>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.5 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{
-                delay: i * 0.08 + 0.2,
-                type: "spring",
-                stiffness: 200,
-              }}
-              className="font-dm font-bold text-xl text-foreground"
-            >
-              {stat.value}
-            </motion.div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              {stat.label}
+            <div>
+              <p className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface tabular-nums leading-none">
+                {stat.value}
+              </p>
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1.5">
+                {stat.label}
+              </p>
             </div>
-          </motion.div>
+          </div>
         ))}
       </div>
 
-      {/* Views & Clicks chart */}
-      <motion.div
-        custom={2}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        <div className="flex items-center gap-2.5 mb-4">
-          <div className="w-8 h-8 rounded-xl gradient-primary flex items-center justify-center shadow-sm">
-            <Activity className="w-4 h-4 text-primary-foreground" />
+      {/* Views & Clicks Area Chart */}
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5">
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <div className="w-8 h-8 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center">
+            <Activity className="w-4 h-4" />
           </div>
-          <h3 className="font-dm font-semibold text-sm text-foreground">
-            Vues & Clics
-          </h3>
-          <div className="ml-auto flex items-center gap-3 text-[10px]">
-            <span className="flex items-center gap-1">
-              <span className="w-3 h-1.5 rounded-full bg-primary inline-block" />{" "}
+          <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
+            Vues &amp; Clics
+          </h2>
+          <div className="ml-auto flex items-center gap-4 text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-1.5 rounded-full bg-light-primary inline-block" />
               Vues
             </span>
-            <span className="flex items-center gap-1">
-              <span
-                className="w-3 h-1.5 rounded-full inline-block"
-                style={{ background: "hsl(var(--rose))" }}
-              />{" "}
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-1.5 rounded-full bg-rose-accent inline-block" />
               Clics
             </span>
           </div>
         </div>
+
         {loading ? (
-          <div className="h-[220px] flex items-center justify-center text-muted-foreground text-sm">
+          <div className="h-[220px] flex items-center justify-center text-light-on-surface-variant text-sm">
             Chargement…
           </div>
         ) : (
@@ -280,16 +256,8 @@ export default function DashboardAnalytics({ profile }: Props) {
             <AreaChart data={chartData}>
               <defs>
                 <linearGradient id="analyticsViews" x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="5%"
-                    stopColor="hsl(204, 94%, 52%)"
-                    stopOpacity={0.15}
-                  />
-                  <stop
-                    offset="95%"
-                    stopColor="hsl(204, 94%, 52%)"
-                    stopOpacity={0}
-                  />
+                  <stop offset="5%" stopColor="#0055D4" stopOpacity={0.18} />
+                  <stop offset="95%" stopColor="#0055D4" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient
                   id="analyticsClicks"
@@ -298,43 +266,36 @@ export default function DashboardAnalytics({ profile }: Props) {
                   x2="0"
                   y2="1"
                 >
-                  <stop
-                    offset="5%"
-                    stopColor="hsl(338, 85%, 65%)"
-                    stopOpacity={0.1}
-                  />
-                  <stop
-                    offset="95%"
-                    stopColor="hsl(338, 85%, 65%)"
-                    stopOpacity={0}
-                  />
+                  <stop offset="5%" stopColor="#E11D48" stopOpacity={0.14} />
+                  <stop offset="95%" stopColor="#E11D48" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke="hsl(var(--border))"
+                stroke="#CBD5E1"
+                strokeOpacity={0.4}
                 vertical={false}
               />
               <XAxis
                 dataKey="day"
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                tick={{ fontSize: 11, fill: "#64748B" }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis hide />
               <Tooltip
                 contentStyle={{
-                  background: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
+                  background: "#0F172A",
+                  color: "#F8FAFC",
+                  border: "none",
                   borderRadius: "12px",
                   fontSize: 12,
-                  boxShadow: "var(--shadow-md)",
                 }}
               />
               <Area
                 type="monotone"
                 dataKey="views"
-                stroke="hsl(var(--primary))"
+                stroke="#0055D4"
                 strokeWidth={2.5}
                 fill="url(#analyticsViews)"
                 name="Vues"
@@ -342,7 +303,7 @@ export default function DashboardAnalytics({ profile }: Props) {
               <Area
                 type="monotone"
                 dataKey="clicks"
-                stroke="hsl(var(--rose))"
+                stroke="#E11D48"
                 strokeWidth={2}
                 fill="url(#analyticsClicks)"
                 strokeDasharray="4 2"
@@ -351,165 +312,119 @@ export default function DashboardAnalytics({ profile }: Props) {
             </AreaChart>
           </ResponsiveContainer>
         )}
-      </motion.div>
+      </div>
 
-      {/* Links performance */}
-      <motion.div
-        custom={3}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        <div className="flex items-center gap-2.5 mb-4">
-          <div className="w-8 h-8 rounded-xl gradient-rose flex items-center justify-center shadow-sm">
-            <MousePointerClick className="w-4 h-4 text-primary-foreground" />
-          </div>
-          <h3 className="font-dm font-semibold text-sm text-foreground">
-            Performance des liens
-          </h3>
-        </div>
-        {loading ? (
-          <p className="text-sm text-muted-foreground text-center py-6">
-            Chargement…
-          </p>
-        ) : links.length === 0 ? (
-          <div className="text-center py-10 border-2 border-dashed border-border/30 rounded-2xl">
-            <div className="w-12 h-12 rounded-2xl bg-primary/5 flex items-center justify-center mx-auto mb-3">
-              <MousePointerClick className="w-6 h-6 text-primary/30" />
+      {/* Links Performance + Daily Bar Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5">
+          <div className="flex items-center gap-2.5 mb-4">
+            <div className="w-8 h-8 rounded-lg bg-rose-soft text-rose-accent flex items-center justify-center">
+              <MousePointerClick className="w-4 h-4" />
             </div>
-            <p className="text-sm text-muted-foreground">
-              Aucun lien pour l'instant
-            </p>
+            <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Performance des liens
+            </h2>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {links.map((link, i) => {
-              const maxClicks = Math.max(
-                ...links.map((l) => l.click_count || 0),
-                1,
-              );
-              const pct = Math.round(
-                ((link.click_count || 0) / maxClicks) * 100,
-              );
-              return (
-                <motion.div
-                  key={link.id}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.04 + 0.2 }}
-                  className="space-y-1.5 group"
-                >
-                  <div className="flex items-center justify-between text-sm">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-5 h-5 rounded-md gradient-cta text-primary-foreground text-[9px] font-bold flex items-center justify-center flex-shrink-0">
-                        {i + 1}
-                      </span>
-                      <span className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
-                        {link.title}
+
+          {loading ? (
+            <p className="text-sm text-light-on-surface-variant text-center py-6">
+              Chargement…
+            </p>
+          ) : links.length === 0 ? (
+            <div className="text-center py-10 border border-dashed border-light-outline-variant dark:border-dark-outline-variant rounded-xl">
+              <MousePointerClick className="w-6 h-6 text-light-on-surface-variant/40 mx-auto mb-2" />
+              <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Aucun lien pour l&apos;instant
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {links.map((link, i) => {
+                const maxClicks = Math.max(
+                  ...links.map((l) => l.click_count || 0),
+                  1,
+                );
+                const pct = Math.round(
+                  ((link.click_count || 0) / maxClicks) * 100,
+                );
+                return (
+                  <div key={link.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-5 h-5 rounded-md bg-obsidian text-on-obsidian font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
+                          {i + 1}
+                        </span>
+                        <span className="font-medium text-light-on-surface dark:text-dark-on-surface truncate">
+                          {link.title}
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-light-primary dark:text-dark-primary ml-2 shrink-0 tabular-nums">
+                        {link.click_count || 0} clics
                       </span>
                     </div>
-                    <span className="text-sm font-bold text-primary ml-2 flex-shrink-0 tabular-nums">
-                      {link.click_count || 0}
-                    </span>
+                    <div className="h-2 bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-light-primary transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 bg-muted/50 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{
-                        duration: 0.8,
-                        delay: i * 0.05 + 0.3,
-                        ease: "easeOut",
-                      }}
-                      className="h-full rounded-full"
-                      style={{ background: "var(--gradient-cta)" }}
-                    />
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </motion.div>
-
-      {/* Daily views bar chart */}
-      <motion.div
-        custom={4}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        <div className="flex items-center gap-2.5 mb-4">
-          <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center shadow-sm"
-            style={{
-              background:
-                "linear-gradient(135deg, hsl(43, 96%, 56%), hsl(43, 96%, 46%))",
-            }}
-          >
-            <BarChart3 className="w-4 h-4 text-primary-foreground" />
-          </div>
-          <h3 className="font-dm font-semibold text-sm text-foreground">
-            Vues quotidiennes
-          </h3>
+                );
+              })}
+            </div>
+          )}
         </div>
-        {loading ? (
-          <div className="h-[180px] flex items-center justify-center text-muted-foreground text-sm">
-            Chargement…
+
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5">
+          <div className="flex items-center gap-2.5 mb-4">
+            <div className="w-8 h-8 rounded-lg bg-amber-soft text-on-amber-accent flex items-center justify-center">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+            <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Vues quotidiennes
+            </h2>
           </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={chartData} barSize={20}>
-              <defs>
-                <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="0%"
-                    stopColor="hsl(204, 94%, 52%)"
-                    stopOpacity={1}
-                  />
-                  <stop
-                    offset="100%"
-                    stopColor="hsl(207, 89%, 42%)"
-                    stopOpacity={1}
-                  />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="hsl(var(--border))"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="day"
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis hide />
-              <Tooltip
-                contentStyle={{
-                  background: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "12px",
-                  fontSize: 12,
-                  boxShadow: "var(--shadow-md)",
-                }}
-                cursor={{ fill: "hsl(var(--secondary))", radius: 8 }}
-              />
-              <Bar
-                dataKey="views"
-                fill="url(#barGradient)"
-                radius={[8, 8, 0, 0]}
-                name="Vues"
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </motion.div>
+          {loading ? (
+            <div className="h-[200px] flex items-center justify-center text-light-on-surface-variant text-sm">
+              Chargement…
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={chartData} barSize={20}>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#CBD5E1"
+                  strokeOpacity={0.4}
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="day"
+                  tick={{ fontSize: 11, fill: "#64748B" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis hide />
+                <Tooltip
+                  contentStyle={{
+                    background: "#0F172A",
+                    color: "#F8FAFC",
+                    border: "none",
+                    borderRadius: "12px",
+                    fontSize: 12,
+                  }}
+                  cursor={{ fill: "rgba(0, 85, 212, 0.08)", radius: 8 }}
+                />
+                <Bar
+                  dataKey="views"
+                  fill="#0055D4"
+                  radius={[6, 6, 0, 0]}
+                  name="Vues"
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

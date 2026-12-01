@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { downloadMediaFile } from "@/lib/appearance";
 
 interface ProfileShareQRModalProps {
   open: boolean;
@@ -100,7 +101,7 @@ export function ProfileShareQRModal({
   const handleCopy = async () => {
     await navigator.clipboard.writeText(profileUrl);
     setCopied(true);
-    toast({ title: "✅ Lien copié dans le presse-papier !" });
+    toast({ title: "Lien copié dans le presse-papier" });
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -179,10 +180,21 @@ export function ProfileShareQRModal({
       const a = document.createElement("a");
       a.href = dataUrl;
       a.download = `avylink-qr-${username}.png`;
+      document.body.appendChild(a);
       a.click();
-      toast({ title: "✅ Carte QR téléchargée !" });
+      document.body.removeChild(a);
+      toast({ title: "Carte QR téléchargée" });
     } catch {
-      window.open(qrImageUrl, "_blank", "noopener,noreferrer");
+      const ok = await downloadMediaFile(qrImageUrl, `avylink-qr-${username}.png`);
+      if (ok) {
+        toast({ title: "QR Code téléchargé" });
+      } else {
+        toast({
+          title: "Téléchargement impossible",
+          description: "Veuillez réessayer dans un instant.",
+          variant: "destructive",
+        });
+      }
     } finally {
       setDownloading(false);
     }
@@ -282,7 +294,7 @@ export function ProfileShareQRModal({
               variant="outline"
               onClick={handleDownloadQRCard}
               disabled={downloading}
-              className="rounded-xl text-xs font-semibold gap-1.5 h-10"
+              className="rounded-lg text-xs font-semibold gap-1.5 h-10"
             >
               <Download className="w-4 h-4 text-primary" />
               {downloading ? "Génération..." : "Télécharger PNG"}
@@ -297,9 +309,9 @@ export function ProfileShareQRModal({
                   website,
                   profileUrl,
                 });
-                toast({ title: "📇 Fiche contact vCard téléchargée !" });
+                toast({ title: "Fiche contact vCard téléchargée" });
               }}
-              className="rounded-xl text-xs font-semibold gap-1.5 h-10"
+              className="rounded-lg text-xs font-semibold gap-1.5 h-10"
             >
               <UserPlus className="w-4 h-4 text-emerald-600" />
               Fiche Contact (.vcf)

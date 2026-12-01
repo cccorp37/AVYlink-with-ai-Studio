@@ -22,6 +22,8 @@ import { firestoreDB as supabase } from "@/lib/db";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import SocialIcon from "@/components/SocialIcon";
+import { StudioTabs } from "@/components/dashboard/StudioTabs";
+import { DEFAULT_APPEARANCE_CONFIG } from "@/lib/appearance";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -1288,23 +1290,16 @@ function TemplateCard({
       initial="hidden"
       animate="visible"
       layout
-      className="relative rounded-2xl overflow-hidden border border-border/50 bg-card/80 backdrop-blur-sm cursor-pointer group flex flex-col justify-between"
-      style={{ boxShadow: "0 4px 24px -4px rgba(0,0,0,0.08)" }}
+      className="relative rounded-xl overflow-hidden border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest cursor-pointer group flex flex-col justify-between transition-shadow hover:shadow-md"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      whileHover={{ y: -4, scale: 1.015 }}
-      transition={{ type: "spring", stiffness: 300, damping: 25 }}
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.2 }}
     >
       {tpl.isPro && (
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ delay: 0.2, type: "spring" }}
-          className="absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-lg text-[9px] font-extrabold text-amber-950"
-          style={{ background: "linear-gradient(135deg, #fbbf24, #f59e0b)" }}
-        >
-          <Crown className="w-3 h-3 text-amber-950" /> PRO
-        </motion.div>
+        <div className="absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-md flex items-center gap-1 shadow-sm text-[9px] font-bold bg-obsidian text-on-obsidian border border-white/15">
+          <Crown className="w-2.5 h-2.5 text-amber-400" /> PRO
+        </div>
       )}
 
       {/* Distinct Architectural Mini Preview */}
@@ -1687,33 +1682,52 @@ function TemplateCard({
       </div>
 
       {/* Card Footer with Included Features */}
-      <div className="px-3 py-2.5 border-t border-border/40 bg-card/95 space-y-1.5">
-        <div className="flex items-center justify-between gap-1">
+      <div className="px-3 py-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest space-y-2">
+        <div className="flex items-center justify-between gap-1.5">
           <div className="min-w-0">
-            <p className="font-bold text-[11px] text-foreground truncate">
+            <p className="font-title text-sm font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
               {tpl.name}
             </p>
-            <p className="text-[9px] text-muted-foreground">{tpl.category}</p>
+            <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {tpl.category}
+            </p>
           </div>
           <span
-            className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold flex-shrink-0 ${
+            className={`text-[10px] px-2 py-0.5 rounded-md font-mono font-semibold shrink-0 ${
               tpl.isPro
-                ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                : "bg-primary/10 text-primary"
+                ? "bg-obsidian text-on-obsidian"
+                : "bg-cobalt-soft text-light-primary"
             }`}
           >
-            {tpl.isPro ? "Pro" : "Gratuit"}
+            {tpl.isPro ? "PRO" : "Gratuit"}
           </span>
         </div>
         <div className="flex flex-wrap gap-1">
           {featurePills.slice(0, 2).map((fp) => (
             <span
               key={fp}
-              className="text-[8px] px-1.5 py-0.5 rounded-md bg-secondary/70 text-muted-foreground font-medium"
+              className="text-[9px] px-2 py-0.5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium"
             >
               {fp}
             </span>
           ))}
+        </div>
+        <div className="flex gap-1.5 pt-1 md:hidden">
+          <button
+            type="button"
+            onClick={onPreview}
+            className="flex-1 py-1.5 rounded-lg border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-[11px]"
+          >
+            Aperçu
+          </button>
+          <button
+            type="button"
+            onClick={onUse}
+            disabled={applying}
+            className="flex-1 py-1.5 rounded-lg bg-obsidian text-on-obsidian font-label text-[11px]"
+          >
+            Appliquer
+          </button>
         </div>
       </div>
 
@@ -1725,32 +1739,32 @@ function TemplateCard({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-30 bg-black/65 backdrop-blur-[3px] flex flex-col items-center justify-center gap-2 p-3"
+            className="hidden md:flex absolute inset-0 z-30 bg-obsidian/70 backdrop-blur-[3px] flex-col items-center justify-center gap-2.5 p-3"
           >
             <motion.button
-              initial={{ scale: 0.85, opacity: 0 }}
+              initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.85, opacity: 0 }}
+              exit={{ scale: 0.94, opacity: 0 }}
               onClick={onPreview}
-              className="w-full max-w-[150px] py-2 bg-background text-foreground rounded-xl font-bold text-xs shadow-xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center justify-center gap-1.5"
+              className="w-full max-w-[160px] py-2 bg-light-surface-container-lowest text-obsidian rounded-lg font-label text-label-sm shadow-lg hover:bg-cobalt-soft hover:text-light-primary transition-colors flex items-center justify-center gap-1.5"
             >
               <Eye className="w-3.5 h-3.5" /> Aperçu riche
             </motion.button>
             <motion.button
-              initial={{ scale: 0.85, opacity: 0 }}
+              initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.85, opacity: 0 }}
+              exit={{ scale: 0.94, opacity: 0 }}
               transition={{ delay: 0.04 }}
               onClick={onUse}
               disabled={applying}
-              className="w-full max-w-[150px] py-2 gradient-cta text-primary-foreground rounded-xl font-bold text-xs shadow-xl hover:opacity-95 transition-opacity flex items-center justify-center gap-1.5"
+              className="w-full max-w-[160px] py-2 bg-light-primary text-light-on-primary rounded-lg font-label text-label-sm shadow-lg hover:bg-light-primary-container transition-colors flex items-center justify-center gap-1.5"
             >
               {applying ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Check className="w-3.5 h-3.5" />
               )}
-              {applying ? "..." : "Utiliser"}
+              {applying ? "..." : "Appliquer"}
             </motion.button>
           </motion.div>
         )}
@@ -2031,7 +2045,7 @@ function TemplatePreviewModal({
           <button
             onClick={onUse}
             disabled={applying}
-            className="flex-1 py-2.5 px-4 bg-card text-foreground rounded-xl font-bold text-xs shadow-lg border border-border hover:border-primary/40 transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 py-2.5 px-4 bg-light-surface-container-lowest text-obsidian rounded-lg font-label text-label-sm shadow-lg border border-light-outline-variant hover:border-light-primary transition-all flex items-center justify-center gap-1.5"
           >
             {applying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
             Appliquer le style seul
@@ -2039,7 +2053,7 @@ function TemplatePreviewModal({
           <button
             onClick={onUseWithBlocks}
             disabled={applying}
-            className="flex-1 py-2.5 px-4 gradient-cta text-primary-foreground rounded-xl font-bold text-xs shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 py-2.5 px-4 bg-light-primary text-light-on-primary rounded-lg font-label text-label-sm shadow-lg hover:bg-light-primary-container transition-all flex items-center justify-center gap-1.5"
           >
             {applying ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2076,8 +2090,8 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
     if (!profile) return;
     if (tpl.isPro && profile.plan === "free") {
       toast({
-        title: "Modèle Premium 👑",
-        description: "Passe au plan Starter, Premium ou Business pour débloquer ce modèle.",
+        title: "Modèle Premium",
+        description: "Passez au plan Starter, Premium ou Business pour débloquer ce modèle.",
         variant: "destructive",
       });
       navigate("/dashboard/abonnement");
@@ -2086,17 +2100,29 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
     setApplyingId(tpl.id);
     try {
       const layoutStyle = getTemplateLayoutStyle(tpl);
+      const appearanceConfig = {
+        ...DEFAULT_APPEARANCE_CONFIG,
+        layout_style: layoutStyle,
+        bg_mode: "solid" as const,
+        bg_pattern_id: "none" as const,
+        accent_color: tpl.preview.accentColor || "#0055D4",
+        card_color: "",
+        text_color: "",
+        header_alignment: "center" as const,
+      };
       const updates: Record<string, unknown> = {
         theme: tpl.theme,
         button_style: tpl.button_style,
         font_style: tpl.font_style,
         background_color: tpl.background_color,
         layout_style: layoutStyle,
+        appearance_config: appearanceConfig,
       };
       if (onUpdate) {
         await onUpdate(updates as Partial<Profile>);
+      } else {
+        await supabase.from("profiles").update(updates).eq("id", profile.id);
       }
-      await supabase.from("profiles").update(updates).eq("id", profile.id);
 
       if (includeStarterBlocks) {
         const starterBlocks = getTemplateStarterBlocks(tpl);
@@ -2119,10 +2145,10 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
 
       toast({
         title: includeStarterBlocks
-          ? `✅ Modèle "${tpl.name}" + blocs installés !`
-          : `✅ Modèle "${tpl.name}" appliqué !`,
+          ? `Modèle « ${tpl.name} » et blocs installés`
+          : `Modèle « ${tpl.name} » appliqué`,
         description: includeStarterBlocks
-          ? "La disposition et les blocs interactifs ont été ajoutés à ta page."
+          ? "La disposition et les blocs interactifs ont été ajoutés à votre page."
           : "Le thème, la disposition et les couleurs ont été mis à jour.",
       });
       setPreviewTpl(null);
@@ -2138,27 +2164,28 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
-      {/* Header */}
+    <div className="p-4 md:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
+      <StudioTabs />
+
+      {/* Editorial Header */}
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 md:p-6 space-y-4"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 mb-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Sparkles className="w-5 h-5 text-primary" />
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
-              Galerie de Modèles Architecturaux
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Chaque modèle possède sa propre disposition (Bento, Carte vCard, Boutique, Poster Festival) et ses blocs dédiés
+            <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface dark:text-dark-on-surface">
+              Modèles & Templates
+            </h1>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+              Chaque modèle inclut sa propre disposition (Bento, vCard, Boutique, Festival) et ses blocs dédiés
             </p>
           </div>
+          <span className="self-start sm:self-auto px-3 py-1 rounded-md bg-cobalt-soft text-light-primary font-mono text-mono-sm shrink-0">
+            {TEMPLATES.length} modèles
+          </span>
         </div>
 
         {/* Active template info */}
@@ -2172,73 +2199,74 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
             );
             if (!active) return null;
             return (
-              <div className="mb-3 relative z-10 flex items-center gap-2 px-3 py-2 rounded-xl border border-primary/20 bg-primary/5">
+              <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-lg border border-light-primary/30 bg-cobalt-soft/40 dark:bg-dark-surface-container-low">
                 <div
-                  className="w-6 h-6 rounded-full flex-shrink-0"
+                  className="w-7 h-7 rounded-md shrink-0 border border-light-outline-variant/40"
                   style={{ background: active.preview.coverBg }}
                 />
-                <p className="text-xs text-foreground font-medium">
+                <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
                   Modèle actif :{" "}
-                  <span className="text-primary font-bold">{active.name}</span>{" "}
-                  <span className="text-muted-foreground">({active.category})</span>
+                  <span className="text-light-primary dark:text-dark-primary font-semibold">
+                    {active.name}
+                  </span>{" "}
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    ({active.category})
+                  </span>
                 </p>
               </div>
             );
           })()}
 
-        <div className="relative z-10">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher un modèle (Boutique, Carte de visite, Festival, Néon...)"
-            className="pl-9 rounded-xl bg-background/60 backdrop-blur-sm border-border/50"
+            className="pl-10 h-10 rounded-lg bg-light-surface-container-low/60 dark:bg-dark-surface-container-low border-light-outline-variant dark:border-dark-outline-variant"
           />
         </div>
       </motion.div>
 
       {/* Category tabs */}
-      <motion.div
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.4, delay: 0.1 }}
-        className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide"
-      >
+      <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
             onClick={() => setActiveCategory(cat)}
-            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all flex-shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-lg font-label text-label-sm whitespace-nowrap transition-colors shrink-0 border ${
               activeCategory === cat
-                ? "bg-foreground text-background shadow-md"
-                : "bg-card/80 backdrop-blur-sm border border-border/50 text-muted-foreground hover:border-primary/40"
+                ? "bg-light-primary text-light-on-primary border-light-primary"
+                : "bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant/70 dark:border-dark-outline-variant hover:text-light-on-surface"
             }`}
           >
             {cat}
           </button>
         ))}
-      </motion.div>
+      </div>
 
       {/* Grid */}
       <AnimatePresence mode="wait">
         {filtered.length === 0 ? (
           <motion.div
             key="empty"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="text-center py-16 bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50"
+            exit={{ opacity: 0, scale: 0.96 }}
+            className="text-center py-16 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant"
           >
-            <div className="text-4xl mb-3">🔍</div>
-            <p className="font-medium text-foreground">Aucun modèle trouvé</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              Essaie une autre catégorie
+            <Search className="w-8 h-8 text-light-outline mx-auto mb-3" />
+            <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+              Aucun modèle trouvé
+            </p>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+              Essayez une autre catégorie ou un autre mot-clé
             </p>
           </motion.div>
         ) : (
           <motion.div
             key={activeCategory}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+            className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
           >
             {filtered.map((tpl, i) => (
               <TemplateCard
@@ -2254,30 +2282,29 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
         )}
       </AnimatePresence>
 
-      {/* Pro CTA */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4, duration: 0.5 }}
-        className="relative rounded-2xl border border-amber-200/50 p-6 text-center overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-amber-50/80 to-orange-50/80 dark:from-amber-950/30 dark:to-orange-950/20 backdrop-blur-xl" />
-        <div className="relative z-10">
-          <Crown className="w-8 h-8 text-amber-500 mx-auto mb-2" />
-          <h3 className="font-dm font-bold text-base text-foreground mb-1">
-            Accède à tous les modèles Pro & E-Commerce
-          </h3>
-          <p className="text-sm text-muted-foreground mb-4">
-            Débloque les modèles animés, boutiques Mobile Money et festivals avec un abonnement Pro
-          </p>
-          <button
-            onClick={() => navigate("/dashboard/abonnement")}
-            className="px-6 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 rounded-xl font-bold text-sm shadow-lg hover:shadow-xl transition-all hover:scale-105"
-          >
-            Voir les offres d'abonnement 👑
-          </button>
+      {/* Pro CTA (Executive Obsidian) */}
+      <div className="rounded-xl bg-obsidian text-on-obsidian p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border border-white/10">
+        <div className="flex items-center gap-3.5 text-center sm:text-left flex-col sm:flex-row">
+          <div className="w-11 h-11 rounded-lg bg-white/10 text-amber-400 flex items-center justify-center shrink-0">
+            <Crown className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="font-headline text-headline-md text-on-obsidian">
+              Débloquez tous les modèles Pro & Boutique
+            </h3>
+            <p className="font-body text-body-sm text-obsidian-muted mt-0.5">
+              Accès complet aux templates animés, boutiques Mobile Money et événements
+            </p>
+          </div>
         </div>
-      </motion.div>
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard/abonnement")}
+          className="px-5 py-2.5 rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors shrink-0"
+        >
+          Voir les offres Pro
+        </button>
+      </div>
 
       {/* Fullscreen preview modal */}
       <AnimatePresence>

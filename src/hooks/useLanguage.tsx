@@ -24,12 +24,13 @@ const translations: Record<string, Record<Lang, string>> = {
   back: { fr: "Retour", en: "Back" },
 
   // Sidebar
-  overview: { fr: "Vue d'ensemble", en: "Overview" },
-  my_page: { fr: "Ma Page", en: "My Page" },
-  links: { fr: "Liens", en: "Links" },
-  shop: { fr: "Boutique", en: "Shop" },
-  appearance: { fr: "Apparence", en: "Appearance" },
-  analytics: { fr: "Analytiques", en: "Analytics" },
+  overview: { fr: "Tableau de bord", en: "Overview" },
+  profile_settings: { fr: "Paramètres du profil", en: "Profile Settings" },
+  my_page: { fr: "Blocs & Contenu", en: "Blocks & Content" },
+  links: { fr: "Mes Liens", en: "Links" },
+  shop: { fr: "Ma Boutique", en: "Shop" },
+  appearance: { fr: "Apparence & Style", en: "Appearance" },
+  analytics: { fr: "Statistiques", en: "Analytics" },
   heatmap: { fr: "Heatmap & A/B", en: "Heatmap & A/B" },
   templates: { fr: "Modèles", en: "Templates" },
   integrations: { fr: "Intégrations", en: "Integrations" },
@@ -39,8 +40,8 @@ const translations: Record<string, Record<Lang, string>> = {
   workspace: { fr: "Google Workspace", en: "Google Workspace" },
   wallet: { fr: "Portefeuille", en: "Wallet" },
   subscription: { fr: "Abonnement", en: "Subscription" },
-  settings: { fr: "Paramètres", en: "Settings" },
-  help: { fr: "Comment utiliser AvyLink", en: "How to use AvyLink" },
+  settings: { fr: "Paramètres du compte", en: "Account Settings" },
+  help: { fr: "Centre d'aide", en: "Help Center" },
   advanced_settings: { fr: "Paramètres avancés", en: "Advanced Settings" },
   support: { fr: "Support", en: "Support" },
   logout: { fr: "Déconnexion", en: "Logout" },
@@ -68,28 +69,28 @@ const translations: Record<string, Record<Lang, string>> = {
 
   // Notifications
   notif_welcome: {
-    fr: "Bienvenue sur AvyLink ! 🎉",
-    en: "Welcome to AvyLink! 🎉",
+    fr: "Bienvenue sur votre espace AvyLink Studio.",
+    en: "Welcome to AvyLink Studio.",
   },
   notif_complete_profile: {
-    fr: "Complétez votre profil pour plus de visibilité",
-    en: "Complete your profile for more visibility",
+    fr: "Complétez vos paramètres de profil pour optimiser votre vitrine.",
+    en: "Complete your profile settings to optimize your page.",
   },
   notif_tip_social: {
-    fr: "Astuce : ajoutez vos réseaux sociaux",
-    en: "Tip: add your social networks",
+    fr: "Ajoutez vos réseaux sociaux et liens prioritaires.",
+    en: "Add your social links and priority URLs.",
   },
-  now: { fr: "Maintenant", en: "Now" },
+  now: { fr: "À l'instant", en: "Now" },
 
   // General
-  see_goodbye: { fr: "À bientôt ! 👋", en: "See you soon! 👋" },
+  see_goodbye: { fr: "Déconnexion réussie", en: "Signed out" },
   logged_out: { fr: "Vous êtes déconnecté.", en: "You are logged out." },
-  my_dashboard: { fr: "Mon Dashboard", en: "My Dashboard" },
+  my_dashboard: { fr: "Mon Studio", en: "My Studio" },
   login: { fr: "Connexion", en: "Login" },
   signup_free: { fr: "Commencer Gratuitement", en: "Start for Free" },
   features: { fr: "Fonctionnalités", en: "Features" },
   pricing: { fr: "Tarifs", en: "Pricing" },
-  demo: { fr: "Démo", en: "Demo" },
+  demo: { fr: "Modèles", en: "Templates" },
 };
 
 const LanguageContext = createContext<LanguageContextType | undefined>(

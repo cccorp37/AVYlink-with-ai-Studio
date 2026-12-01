@@ -571,6 +571,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          appearance_config: Json | null;
           avatar_position: string;
           avatar_url: string | null;
           background_color: string | null;
@@ -588,6 +589,7 @@ export type Database = {
           hide_branding: boolean;
           id: string;
           is_verified: boolean;
+          layout_style: string | null;
           linkedin_insight_tag: string | null;
           pinterest_tag_id: string | null;
           plan: string;
@@ -605,6 +607,7 @@ export type Database = {
           website: string | null;
         };
         Insert: {
+          appearance_config?: Json | null;
           avatar_position?: string;
           avatar_url?: string | null;
           background_color?: string | null;
@@ -622,6 +625,7 @@ export type Database = {
           hide_branding?: boolean;
           id?: string;
           is_verified?: boolean;
+          layout_style?: string | null;
           linkedin_insight_tag?: string | null;
           pinterest_tag_id?: string | null;
           plan?: string;
@@ -639,6 +643,7 @@ export type Database = {
           website?: string | null;
         };
         Update: {
+          appearance_config?: Json | null;
           avatar_position?: string;
           avatar_url?: string | null;
           background_color?: string | null;
@@ -656,6 +661,7 @@ export type Database = {
           hide_branding?: boolean;
           id?: string;
           is_verified?: boolean;
+          layout_style?: string | null;
           linkedin_insight_tag?: string | null;
           pinterest_tag_id?: string | null;
           plan?: string;

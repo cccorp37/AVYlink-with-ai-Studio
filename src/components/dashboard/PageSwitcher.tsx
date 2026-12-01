@@ -407,26 +407,29 @@ export function PageSwitcher({
     <div className="px-3 py-2">
       {/* Trigger */}
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-border/60 hover:border-primary/40 hover:bg-primary/5 transition-all text-left group"
+        className="w-full p-gutter-sm rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm hover:border-light-primary transition-colors duration-state-change text-left group"
       >
-        {activeProfile && <PagePreviewCard profile={activeProfile} isActive />}
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-foreground truncate">
-            {activeProfile?.display_name || "Ma page"}
-          </p>
-          <p className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-secondary/70 font-medium">
-              {planLabel}
-            </span>
-            <span>·</span>
-            <span>
-              {profiles.length}/{limit === 999 ? "∞" : limit}
-            </span>
-          </p>
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          {activeProfile && <PagePreviewCard profile={activeProfile} isActive />}
+          <div className="flex-1 min-w-0">
+            <p className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+              {activeProfile?.display_name || "Ma page"}
+            </p>
+            <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1 mt-0.5 truncate">
+              <span>{planLabel}</span>
+              <span>·</span>
+              <span>
+                {profiles.length}/{limit === 999 ? "∞" : limit}
+              </span>
+            </p>
+          </div>
         </div>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+          className={`w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
         />
       </button>
 
@@ -441,8 +444,8 @@ export function PageSwitcher({
           >
             <div className="mt-2 space-y-2 py-1">
               {/* Pages list */}
-              <div className="space-y-1 rounded-xl border border-border/40 bg-secondary/20 p-1.5">
-                <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="space-y-1 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low p-1.5">
+                <p className="px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Mes pages
                 </p>
                 {profiles.map((p) => {

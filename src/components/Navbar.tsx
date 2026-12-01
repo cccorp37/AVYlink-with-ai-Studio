@@ -1,12 +1,18 @@
-import { Menu, X, LogOut } from "lucide-react";
+import { Menu, X, LogOut, ArrowRight } from "lucide-react";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/button";
 import AuthModal from "@/components/AuthModal";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
+
+const navLinks = [
+  { label: "Fonctionnalités", href: "#features" },
+  { label: "Modèles", href: "#demo" },
+  { label: "Tarifs", href: "#pricing" },
+  { label: "Avis", href: "#reviews" },
+];
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
@@ -17,14 +23,14 @@ const Navbar = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
+    const onScroll = () => setScrolled(window.scrollY > 12);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const handleSignOut = async () => {
     await signOut();
-    toast({ title: "À bientôt ! 👋", description: "Vous êtes déconnecté." });
+    toast({ title: "À bientôt !", description: "Vous êtes déconnecté." });
     navigate("/");
   };
 
@@ -38,138 +44,146 @@ const Navbar = () => {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+        className={`sticky top-0 z-40 px-gutter-lg lg:px-gutter-xl py-gutter-md transition-colors duration-state-change border-b ${
           scrolled
-            ? "bg-background/80 backdrop-blur-xl border-b border-border/50 shadow-sm"
-            : "bg-transparent"
+            ? "bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md border-light-outline-variant/80 dark:border-dark-outline-variant"
+            : "bg-light-surface/90 dark:bg-dark-surface/90 backdrop-blur-sm border-light-outline-variant/50 dark:border-dark-outline-variant/50"
         }`}
       >
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/icon-192.jpg"
-              alt="AvyLink Logo"
-              className="w-9 h-9 rounded-xl object-cover shadow-sm"
-            />
-            <span className="font-dm font-bold text-xl text-foreground tracking-tight">
-              Avy<span className="text-gradient">Link</span>
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-gutter-lg">
+          {/* Brand */}
+          <a href="#top" className="flex items-center gap-gutter-sm shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center font-display text-headline-md">
+              A
+            </div>
+            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              AvyLink
             </span>
-          </div>
+          </a>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-8">
-            {["Fonctionnalités", "Tarifs", "Démo"].map((item) => (
+          <nav aria-label="Navigation du site" className="hidden md:flex items-center gap-gutter-xl">
+            {navLinks.map((item) => (
               <a
-                key={item}
-                href={`#${item.toLowerCase().replace("é", "e").replace("î", "i")}`}
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                key={item.href}
+                href={item.href}
+                className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
               >
-                {item}
+                {item.label}
               </a>
             ))}
           </nav>
 
-          {/* CTA */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* Desktop Actions */}
+          <div className="hidden md:flex items-center gap-gutter-sm shrink-0">
             <PWAInstallButton variant="outline" size="sm" />
             {user ? (
               <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-primary font-semibold"
+                <button
+                  type="button"
                   onClick={() => navigate("/dashboard")}
+                  className="inline-flex items-center px-gutter-lg py-gutter-sm rounded-full bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change"
                 >
-                  Mon Dashboard
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
+                  Mon Studio
+                </button>
+                <button
+                  type="button"
                   onClick={handleSignOut}
-                  className="text-muted-foreground hover:text-destructive gap-2"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-rose-accent font-label text-label-sm transition-colors duration-state-change"
                 >
                   <LogOut className="w-4 h-4" />
                   Déconnexion
-                </Button>
+                </button>
               </>
             ) : (
               <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:text-foreground font-medium"
+                <button
+                  type="button"
                   onClick={() => setAuthModal("login")}
+                  className="inline-flex items-center px-gutter-lg py-gutter-sm rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:border-light-primary transition-colors duration-state-change"
                 >
                   Connexion
-                </Button>
-                <Button
-                  size="sm"
-                  className="gradient-cta text-primary-foreground shadow-blue hover:shadow-blue-lg transition-all rounded-xl font-semibold"
+                </button>
+                <button
+                  type="button"
                   onClick={() => setAuthModal("signup")}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-xl py-gutter-sm rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg transition-colors duration-state-change"
                 >
-                  Commencer Gratuitement
-                </Button>
+                  <span>Créer ma page</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </>
             )}
           </div>
 
-          {/* Mobile menu */}
+          {/* Mobile Menu Toggle */}
           <button
-            className="md:hidden p-2 rounded-xl hover:bg-muted transition-colors"
+            type="button"
+            aria-label="Menu"
             onClick={() => setOpen(!open)}
+            className="md:hidden w-10 h-10 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-on-surface dark:text-dark-on-surface"
           >
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
 
-        {/* Mobile dropdown */}
+        {/* Mobile Dropdown */}
         {open && (
-          <div className="md:hidden bg-background/95 backdrop-blur-xl border-t border-border/50 px-4 py-5 space-y-3 animate-fade-up">
-            {["Fonctionnalités", "Tarifs", "Démo"].map((item) => (
+          <div className="md:hidden mt-3 pt-3 pb-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant space-y-2">
+            {navLinks.map((item) => (
               <a
-                key={item}
-                href={`#${item.toLowerCase().replace("é", "e").replace("î", "i")}`}
-                className="block text-sm font-medium text-muted-foreground hover:text-foreground py-2"
+                key={item.href}
+                href={item.href}
                 onClick={() => setOpen(false)}
+                className="block px-3 py-2 rounded-lg font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface"
               >
-                {item}
+                {item.label}
               </a>
             ))}
-            <div className="pt-3 flex flex-col gap-2 border-t border-border/50">
+            <div className="pt-2 flex flex-col gap-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant">
               <PWAInstallButton variant="banner" />
               {user ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleSignOut}
-                  className="gap-2 rounded-xl"
-                >
-                  <LogOut className="w-4 h-4" /> Déconnexion
-                </Button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate("/dashboard");
+                    }}
+                    className="w-full py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg"
+                  >
+                    Mon Studio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="w-full py-2.5 rounded-full border border-light-outline-variant text-light-on-surface font-label text-label-lg flex items-center justify-center gap-2"
+                  >
+                    <LogOut className="w-4 h-4" /> Déconnexion
+                  </button>
+                </>
               ) : (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-xl"
+                  <button
+                    type="button"
                     onClick={() => {
                       setAuthModal("login");
                       setOpen(false);
                     }}
+                    className="w-full py-2.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-lg"
                   >
                     Connexion
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="gradient-cta text-primary-foreground rounded-xl"
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setAuthModal("signup");
                       setOpen(false);
                     }}
+                    className="w-full py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg"
                   >
-                    Commencer Gratuitement
-                  </Button>
+                    Créer ma page gratuitement
+                  </button>
                 </>
               )}
             </div>

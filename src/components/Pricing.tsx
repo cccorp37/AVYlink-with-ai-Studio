@@ -1,7 +1,8 @@
 import { Check, X, Star, Zap, Crown, Building2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import AuthModal from "@/components/AuthModal";
+import { useAuth } from "@/hooks/useAuth";
 
 const plans = [
   {
@@ -12,18 +13,14 @@ const plans = [
     priceAnnual: { usd: 0, fcfa: 0 },
     description: "Pour découvrir AvyLink",
     popular: false,
-    cta: "Commencer Gratuitement",
-    ctaVariant: "outline" as const,
+    cta: "Démarrer gratuitement",
     features: [
       { label: "10 liens maximum", included: true },
       { label: "5 thèmes basiques", included: true },
       { label: "3 miniatures vidéo", included: true },
-      { label: "100 MB de stockage", included: true },
       { label: "Analytics 7 jours", included: true },
-      { label: "URL : avylink.com/nom", included: true },
-      { label: "Logo AvyLink visible", included: false },
+      { label: "URL : avylink.app/u/nom", included: true },
       { label: "Domaine personnalisé", included: false },
-      { label: "Support prioritaire", included: false },
     ],
   },
   {
@@ -35,38 +32,30 @@ const plans = [
     description: "Pour créateurs débutants",
     popular: false,
     cta: "Choisir Starter",
-    ctaVariant: "outline" as const,
     features: [
-      { label: "25 liens maximum", included: true },
-      { label: "15 thèmes", included: true },
-      { label: "10 miniatures vidéo", included: true },
-      { label: "1 GB de stockage", included: true },
-      { label: "Analytics 30 jours", included: true },
-      { label: "1 formulaire personnalisé", included: true },
+      { label: "25 liens & 3 pages", included: true },
+      { label: "15 thèmes & 1 formulaire", included: true },
       { label: "Logo AvyLink supprimé", included: true },
+      { label: "Analytics 30 jours", included: true },
+      { label: "1 GB de stockage", included: true },
       { label: "Domaine personnalisé", included: false },
-      { label: "Support prioritaire", included: false },
     ],
   },
   {
     id: "premium",
-    name: "Premium",
+    name: "AvyLink Pro",
     icon: Crown,
     price: { usd: 4.99, fcfa: 2900 },
     priceAnnual: { usd: 3.74, fcfa: 2175 },
     description: "Pour créateurs sérieux",
     popular: true,
-    cta: "Passer à Premium 🔥",
-    ctaVariant: "default" as const,
+    cta: "Passer à Pro",
     features: [
-      { label: "Liens illimités ∞", included: true },
-      { label: "50+ thèmes pro", included: true },
-      { label: "Vidéos illimitées", included: true },
-      { label: "5 GB de stockage", included: true },
+      { label: "Liens & pages illimités", included: true },
+      { label: "50+ thèmes pro & modèles", included: true },
+      { label: "Boutique digitale & pourboires", included: true },
+      { label: "Domaine personnalisé & Badge ✓", included: true },
       { label: "Analytics 12 mois + Export", included: true },
-      { label: "5 formulaires + Pop-ups ∞", included: true },
-      { label: "Domaine personnalisé", included: true },
-      { label: "Badge Certified ✓", included: true },
       { label: "Support prioritaire 12h", included: true },
     ],
   },
@@ -76,254 +65,248 @@ const plans = [
     icon: Building2,
     price: { usd: 9.99, fcfa: 5850 },
     priceAnnual: { usd: 7.49, fcfa: 4388 },
-    description: "Pour entreprises",
+    description: "Pour studios & entreprises",
     popular: false,
     cta: "Choisir Business",
-    ctaVariant: "outline" as const,
     features: [
-      { label: "Tout Premium inclus", included: true },
-      { label: "Boutique e-commerce ∞", included: true },
-      { label: "Commission 2% seulement", included: true },
-      { label: "Stockage illimité", included: true },
-      { label: "Heatmap + A/B Testing", included: true },
+      { label: "Tout Pro inclus", included: true },
+      { label: "Boutique e-commerce ∞ (2% frais)", included: true },
+      { label: "Heatmap + Équipe multi-accès", included: true },
       { label: "API Access + Webhooks", included: true },
-      { label: "Tous les Pixels (TikTok...)", included: true },
-      { label: "Support 24h email", included: true },
-      { label: "Multi-utilisateurs", included: true },
+      { label: "Tous les Pixels (Meta, TikTok)", included: true },
+      { label: "Stockage illimité", included: true },
     ],
   },
 ];
 
-const container = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.08 } },
-};
-
-const cardVariant = {
-  hidden: { opacity: 0, y: 40 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const },
-  },
-};
-
 const Pricing = () => {
   const [annual, setAnnual] = useState(false);
   const [currency, setCurrency] = useState<"usd" | "fcfa">("fcfa");
+  const [showAuth, setShowAuth] = useState(false);
+  const { waitForAuth } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSelectPlan = () => {
+    setShowAuth(true);
+  };
+
+  const handleAuthSuccess = async () => {
+    const authedUser = await waitForAuth();
+    if (authedUser) {
+      navigate("/dashboard/abonnement");
+    }
+  };
 
   return (
-    <section id="tarifs" className="py-32 relative overflow-hidden">
-      {/* Background */}
-      <div className="absolute inset-0 bg-gradient-to-b from-background via-primary/[0.02] to-background" />
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[radial-gradient(ellipse,hsl(204,94%,52%,0.06),transparent)] pointer-events-none" />
-
-      <div className="container mx-auto px-4 relative z-10">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center mb-14 space-y-5"
-        >
-          <div className="inline-flex items-center gap-2 bg-primary/[0.06] border border-primary/10 px-5 py-2.5 rounded-full text-sm font-semibold text-primary">
-            🌍 Prix accessibles à tous
-          </div>
-          <h2 className="font-dm font-black text-4xl md:text-6xl text-foreground tracking-tight leading-tight">
-            Commencez{" "}
-            <span className="bg-gradient-to-r from-primary to-[hsl(338,85%,65%)] bg-clip-text text-transparent">
-              gratuitement
+    <>
+      <section
+        id="pricing"
+        className="px-gutter-lg lg:px-gutter-xl py-section lg:py-16 bg-light-surface-container-low dark:bg-dark-surface-container-lowest border-y border-light-outline-variant/60 dark:border-dark-outline-variant"
+      >
+        <div id="tarifs" className="max-w-6xl mx-auto flex flex-col gap-gutter-xl">
+          <div className="text-center flex flex-col items-center gap-gutter-sm">
+            <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary uppercase">
+              Tarifs transparents
             </span>
-            <br />
-            évoluez à votre rythme
-          </h2>
-          <p className="text-muted-foreground text-lg max-w-lg mx-auto">
-            Des prix pensés pour l'Afrique 🌍 — Même les étudiants peuvent se
-            l'offrir !
-          </p>
-        </motion.div>
-
-        {/* Toggles */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ delay: 0.2 }}
-          className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-14"
-        >
-          <div className="bg-card border border-border/40 rounded-2xl p-1 flex items-center gap-1">
-            <button
-              onClick={() => setAnnual(false)}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                !annual
-                  ? "gradient-cta text-primary-foreground shadow-md"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Mensuel
-            </button>
-            <button
-              onClick={() => setAnnual(true)}
-              className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-                annual
-                  ? "gradient-cta text-primary-foreground shadow-md"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Annuel
-              <span className="bg-warning/20 text-warning text-[10px] font-black px-2 py-0.5 rounded-full">
-                -25%
-              </span>
-            </button>
+            <h2 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface dark:text-dark-on-surface">
+              Commencez gratuitement, évoluez sans limite.
+            </h2>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-lg">
+              Des tarifs pensés pour l&apos;Afrique et le monde entier, avec paiement Mobile Money &amp; carte bancaire.
+            </p>
           </div>
 
-          <div className="bg-card border border-border/40 rounded-2xl p-1 flex items-center gap-1">
-            {(["fcfa", "usd"] as const).map((cur) => (
+          {/* Toggles */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-gutter-md">
+            <div className="p-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-1">
               <button
-                key={cur}
-                onClick={() => setCurrency(cur)}
-                className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                  currency === cur
-                    ? "bg-foreground text-background shadow-md"
-                    : "text-muted-foreground hover:text-foreground"
+                type="button"
+                onClick={() => setAnnual(false)}
+                className={`px-5 py-2 rounded-full font-label text-label-sm transition-colors duration-state-change ${
+                  !annual
+                    ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                    : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 }`}
               >
-                {cur === "fcfa" ? "🇨🇮 FCFA" : "💵 USD"}
+                Mensuel
               </button>
-            ))}
-          </div>
-        </motion.div>
-
-        {/* Plans */}
-        <motion.div
-          variants={container}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-50px" }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5"
-        >
-          {plans.map((plan) => {
-            const price = annual ? plan.priceAnnual : plan.price;
-            const displayPrice = currency === "fcfa" ? price.fcfa : price.usd;
-            const suffix = currency === "fcfa" ? "FCFA" : "$";
-            const Icon = plan.icon;
-
-            return (
-              <motion.div
-                key={plan.id}
-                variants={cardVariant}
-                className={`relative bg-card rounded-[1.75rem] p-7 border transition-all duration-300 hover:-translate-y-1.5 flex flex-col ${
-                  plan.popular
-                    ? "border-primary/30 shadow-xl ring-1 ring-primary/10 lg:scale-[1.03] z-10"
-                    : "border-border/30 shadow-sm hover:shadow-lg"
+              <button
+                type="button"
+                onClick={() => setAnnual(true)}
+                className={`px-5 py-2 rounded-full font-label text-label-sm transition-colors duration-state-change flex items-center gap-1.5 ${
+                  annual
+                    ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                    : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 }`}
               >
-                {plan.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 gradient-cta text-primary-foreground text-[11px] font-black uppercase tracking-wider px-5 py-1.5 rounded-full shadow-lg">
-                    ⭐ Le plus populaire
-                  </div>
-                )}
+                Annuel
+                <span className="px-2 py-0.5 rounded-full bg-amber-soft text-on-amber-accent font-mono text-[10px]">
+                  -25%
+                </span>
+              </button>
+            </div>
 
-                {/* Plan header */}
-                <div className="mb-7">
-                  <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${
-                      plan.popular
-                        ? "gradient-cta shadow-md"
-                        : "bg-primary/[0.07]"
-                    }`}
-                  >
-                    <Icon
-                      className={`w-6 h-6 ${plan.popular ? "text-primary-foreground" : "text-primary"}`}
-                    />
-                  </div>
-                  <h3 className="font-dm font-black text-xl text-foreground">
-                    {plan.name}
-                  </h3>
-                  <p className="text-muted-foreground text-sm mt-1">
-                    {plan.description}
-                  </p>
-                </div>
-
-                {/* Price */}
-                <div className="mb-7">
-                  {displayPrice === 0 ? (
-                    <div className="font-dm font-black text-4xl text-foreground">
-                      Gratuit
-                      <span className="text-sm font-medium text-muted-foreground ml-2">
-                        pour toujours
-                      </span>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex items-baseline gap-1">
-                        <span className="font-dm font-black text-4xl text-foreground">
-                          {currency === "fcfa"
-                            ? displayPrice.toLocaleString()
-                            : displayPrice}
-                        </span>
-                        <span className="text-muted-foreground font-medium">
-                          {suffix}
-                        </span>
-                      </div>
-                      <div className="text-sm text-muted-foreground mt-0.5">
-                        par mois{annual ? " (facturé annuellement)" : ""}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* CTA */}
-                <Button
-                  variant={plan.popular ? "default" : "outline"}
-                  className={`w-full rounded-xl font-bold mb-7 py-5 ${
-                    plan.popular
-                      ? "gradient-cta text-primary-foreground shadow-md hover:shadow-lg"
-                      : "border-border/50 text-foreground hover:bg-primary/5 hover:border-primary/30"
+            <div className="p-1 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-1">
+              {(["fcfa", "usd"] as const).map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setCurrency(cur)}
+                  className={`px-4 py-2 rounded-full font-mono text-mono-sm uppercase transition-colors duration-state-change ${
+                    currency === cur
+                      ? "bg-light-primary text-light-on-primary"
+                      : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
                   }`}
                 >
-                  {plan.cta}
-                </Button>
+                  {cur === "fcfa" ? "FCFA" : "USD ($)"}
+                </button>
+              ))}
+            </div>
+          </div>
 
-                {/* Features */}
-                <ul className="space-y-3 flex-1">
-                  {plan.features.map((feat) => (
-                    <li key={feat.label} className="flex items-start gap-2.5">
-                      {feat.included ? (
-                        <div className="w-5 h-5 rounded-full bg-emerald-500/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        </div>
-                      ) : (
-                        <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center flex-shrink-0 mt-0.5">
-                          <X className="w-3 h-3 text-muted-foreground/40" />
-                        </div>
+          {/* 4-Plan Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
+            {plans.map((plan) => {
+              const price = annual ? plan.priceAnnual : plan.price;
+              const displayPrice = currency === "fcfa" ? price.fcfa : price.usd;
+              const suffix = currency === "fcfa" ? "FCFA" : "$";
+              const Icon = plan.icon;
+              const isObsidian = plan.popular;
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`p-gutter-xl rounded-xl flex flex-col justify-between gap-gutter-xl ${
+                    isObsidian
+                      ? "bg-obsidian text-on-obsidian border border-dark-outline-variant shadow-xl"
+                      : "bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant"
+                  }`}
+                >
+                  <div className="flex flex-col gap-gutter-md">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Icon
+                          className={`w-5 h-5 ${
+                            isObsidian
+                              ? "text-amber-accent"
+                              : "text-light-primary dark:text-dark-primary"
+                          }`}
+                        />
+                        <h3
+                          className={`font-headline text-headline-md ${
+                            isObsidian
+                              ? "text-on-obsidian"
+                              : "text-light-on-surface dark:text-dark-on-surface"
+                          }`}
+                        >
+                          {plan.name}
+                        </h3>
+                      </div>
+                      {isObsidian && (
+                        <span className="px-gutter-sm py-gutter-xs rounded-full bg-amber-accent text-on-amber-accent font-mono text-[11px] uppercase">
+                          Populaire
+                        </span>
                       )}
-                      <span
-                        className={`text-sm ${feat.included ? "text-foreground" : "text-muted-foreground/50 line-through"}`}
-                      >
-                        {feat.label}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </motion.div>
-            );
-          })}
-        </motion.div>
+                    </div>
 
-        {/* Bottom note */}
-        <motion.p
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          className="mt-12 text-center text-muted-foreground text-sm"
-        >
-          ✅ Pas de carte bancaire requise pour le plan gratuit · Annulez à tout
-          moment · Support en français
-        </motion.p>
-      </div>
-    </section>
+                    <p
+                      className={`font-body text-body-sm ${
+                        isObsidian
+                          ? "text-obsidian-muted"
+                          : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      }`}
+                    >
+                      {plan.description}
+                    </p>
+
+                    <div className="pt-1">
+                      <p
+                        className={`font-headline text-headline-lg tabular-nums ${
+                          isObsidian
+                            ? "text-on-obsidian"
+                            : "text-light-on-surface dark:text-dark-on-surface"
+                        }`}
+                      >
+                        {displayPrice === 0
+                          ? "0 FCFA"
+                          : currency === "fcfa"
+                            ? `${displayPrice.toLocaleString()} ${suffix}`
+                            : `${suffix}${displayPrice}`}
+                        <span
+                          className={`font-body text-body-sm ml-1 ${
+                            isObsidian
+                              ? "text-obsidian-muted"
+                              : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                          }`}
+                        >
+                          / mois
+                        </span>
+                      </p>
+                      {annual && displayPrice > 0 && (
+                        <p className="font-mono text-[11px] text-obsidian-muted mt-0.5">
+                          Facturé annuellement (-25%)
+                        </p>
+                      )}
+                    </div>
+
+                    <ul className="flex flex-col gap-gutter-sm pt-gutter-sm">
+                      {plan.features.map((feat) => (
+                        <li key={feat.label} className="flex items-start gap-gutter-sm">
+                          {feat.included ? (
+                            <Check
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                isObsidian ? "text-success-soft" : "text-success"
+                              }`}
+                            />
+                          ) : (
+                            <X className="w-4 h-4 shrink-0 mt-0.5 text-light-outline opacity-50" />
+                          )}
+                          <span
+                            className={`font-body text-body-sm ${
+                              feat.included
+                                ? isObsidian
+                                  ? "text-on-obsidian"
+                                  : "text-light-on-surface dark:text-dark-on-surface"
+                                : "text-light-on-surface-variant/50 line-through"
+                            }`}
+                          >
+                            {feat.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSelectPlan}
+                    className={`w-full py-gutter-md rounded-full font-label text-label-lg text-center transition-colors duration-state-change ${
+                      isObsidian
+                        ? "bg-light-primary hover:bg-light-primary-container text-light-on-primary"
+                        : "bg-light-surface-container-low dark:bg-dark-surface-container hover:bg-light-surface-container text-light-on-surface dark:text-dark-on-surface"
+                    }`}
+                  >
+                    {plan.cta}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Pas de carte bancaire requise pour le plan gratuit · Annulez à tout moment · Support en français
+          </p>
+        </div>
+      </section>
+
+      {showAuth && (
+        <AuthModal
+          defaultMode="signup"
+          onClose={() => setShowAuth(false)}
+          onSuccess={handleAuthSuccess}
+        />
+      )}
+    </>
   );
 };
 

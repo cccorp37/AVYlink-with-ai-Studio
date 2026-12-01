@@ -14,9 +14,7 @@ import {
 } from "lucide-react";
 import SocialIcon from "@/components/SocialIcon";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { firestoreDB as supabase } from "@/lib/db";
 import type { Tables } from "@/lib/types";
 
@@ -33,8 +31,6 @@ interface IntegrationDef {
   desc: string;
   socialKey?: string;
   lucideIcon?: "analytics" | "stripe";
-  color: string;
-  bgColor: string;
   isPro: boolean;
   href: string;
   configFields: {
@@ -48,16 +44,16 @@ interface IntegrationDef {
 
 function IntegrationIcon({
   def,
-  size = 32,
+  size = 24,
 }: {
   def: IntegrationDef;
   size?: number;
 }) {
   if (def.socialKey) return <SocialIcon platform={def.socialKey} size={size} />;
   if (def.lucideIcon === "analytics")
-    return <BarChart3 size={size} className="text-white drop-shadow-md" />;
+    return <BarChart3 size={size} className="text-amber-accent" />;
   if (def.lucideIcon === "stripe")
-    return <CreditCard size={size} className="text-white drop-shadow-md" />;
+    return <CreditCard size={size} className="text-light-primary" />;
   return null;
 }
 
@@ -68,8 +64,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Analytics",
     desc: "Suivez le trafic de votre page avec Google Analytics",
     lucideIcon: "analytics",
-    color: "bg-orange-100 text-orange-700",
-    bgColor: "bg-gradient-to-br from-orange-400 to-yellow-500",
     isPro: false,
     href: "https://analytics.google.com",
     configFields: [
@@ -88,8 +82,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Pixels",
     desc: "Reciblage et conversions Facebook/Meta Ads",
     socialKey: "facebook",
-    color: "bg-blue-100 text-blue-700",
-    bgColor: "bg-gradient-to-br from-blue-500 to-blue-700",
     isPro: false,
     href: "https://business.facebook.com",
     configFields: [
@@ -108,8 +100,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Pixels",
     desc: "Tracking des conversions TikTok Ads",
     socialKey: "tiktok",
-    color: "bg-gray-100 text-gray-700",
-    bgColor: "bg-gradient-to-br from-gray-900 to-gray-700",
     isPro: true,
     href: "https://ads.tiktok.com",
     configFields: [
@@ -128,8 +118,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Pixels",
     desc: "Tracking des conversions Snapchat Ads",
     socialKey: "snapchat",
-    color: "bg-yellow-100 text-yellow-700",
-    bgColor: "bg-gradient-to-br from-yellow-400 to-yellow-500",
     isPro: true,
     href: "https://ads.snapchat.com",
     configFields: [
@@ -148,8 +136,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Pixels",
     desc: "Tracking des conversions Pinterest Ads",
     socialKey: "pinterest",
-    color: "bg-red-100 text-red-700",
-    bgColor: "bg-gradient-to-br from-red-500 to-red-600",
     isPro: true,
     href: "https://ads.pinterest.com",
     configFields: [
@@ -168,8 +154,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Pixels",
     desc: "Tracking LinkedIn Campaign Manager",
     socialKey: "linkedin",
-    color: "bg-blue-100 text-blue-700",
-    bgColor: "bg-gradient-to-br from-blue-600 to-blue-800",
     isPro: true,
     href: "https://www.linkedin.com/campaignmanager",
     configFields: [
@@ -188,15 +172,13 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Communication",
     desc: "Bouton WhatsApp direct sur votre page publique",
     socialKey: "whatsapp",
-    color: "bg-green-100 text-green-700",
-    bgColor: "bg-gradient-to-br from-green-500 to-emerald-600",
     isPro: false,
     href: "https://wa.me",
     configFields: [
       {
         key: "phone",
         label: "Numéro WhatsApp",
-        placeholder: "+33612345678",
+        placeholder: "+237690000000",
         help: "Format international avec indicatif pays",
       },
       {
@@ -213,8 +195,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Musique",
     desc: "Affichez vos playlists Spotify sur votre page",
     socialKey: "spotify",
-    color: "bg-green-100 text-green-700",
-    bgColor: "bg-gradient-to-br from-green-500 to-green-600",
     isPro: false,
     href: "https://open.spotify.com",
     configFields: [
@@ -232,8 +212,6 @@ const INTEGRATIONS: IntegrationDef[] = [
     category: "Vidéo",
     desc: "Intégrez votre chaîne YouTube sur votre page",
     socialKey: "youtube",
-    color: "bg-red-100 text-red-700",
-    bgColor: "bg-gradient-to-br from-red-500 to-red-600",
     isPro: false,
     href: "https://youtube.com",
     configFields: [
@@ -255,10 +233,8 @@ const INTEGRATIONS: IntegrationDef[] = [
     id: "stripe",
     name: "Stripe",
     category: "Paiement",
-    desc: "Acceptez des paiements sur votre page AvyLink",
+    desc: "Acceptez des paiements par carte sur votre page AvyLink",
     lucideIcon: "stripe",
-    color: "bg-violet-100 text-violet-700",
-    bgColor: "bg-gradient-to-br from-violet-500 to-purple-600",
     isPro: true,
     href: "https://stripe.com",
     configFields: [
@@ -282,19 +258,6 @@ const CATEGORIES = [
   "Paiement",
 ];
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
-
 interface IntegrationRecord {
   id: string;
   integration_id: string;
@@ -311,7 +274,6 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
   const [configForm, setConfigForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  // Load integrations from DB
   useEffect(() => {
     if (!profile) return;
     const load = async () => {
@@ -340,14 +302,13 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
   const openConfig = (def: IntegrationDef) => {
     if (def.isPro && profile?.plan === "free") {
       toast({
-        title: "Fonctionnalité Premium 👑",
+        title: "Fonctionnalité Premium",
         description: "Passez au plan Premium pour activer cette intégration.",
         variant: "destructive",
       });
       return;
     }
     const existing = getRecord(def.id);
-    // Pre-fill from existing config OR from profile field
     const initialConfig: Record<string, string> = {};
     def.configFields.forEach((f) => {
       if (existing?.config[f.key]) {
@@ -368,11 +329,9 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
   const saveConfig = async (def: IntegrationDef) => {
     if (!profile) return;
     setSaving(true);
-
     const hasValues = Object.values(configForm).some((v) => v.trim());
 
     try {
-      // If there's a profile field (pixels/analytics), save to profile too
       if (def.profileField && def.configFields[0]) {
         const value = configForm[def.configFields[0].key] || "";
         await onUpdate({
@@ -380,7 +339,6 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
         } as Partial<Profile>);
       }
 
-      // Upsert integration record
       const existing = getRecord(def.id);
       if (existing) {
         await supabase
@@ -423,11 +381,11 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
 
       toast({
         title: hasValues
-          ? `✅ ${def.name} connecté !`
+          ? `${def.name} connecté`
           : `${def.name} déconnecté`,
       });
       setConfiguring(null);
-    } catch (err) {
+    } catch {
       toast({
         title: "Erreur",
         description: "Impossible de sauvegarder",
@@ -459,320 +417,247 @@ export default function DashboardIntegrations({ profile, onUpdate }: Props) {
   const filtered = INTEGRATIONS.filter(
     (i) => activeCategory === "Tous" || i.category === activeCategory,
   );
-
   const connectedCount = integrations.filter((i) => i.is_connected).length;
 
   return (
-    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Plug className="w-5 h-5 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <Plug className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
+            <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
               Intégrations
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Connecte tes outils et plateformes préférés
+            </h1>
+            <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Connecte tes pixels, analytics et outils préférés
             </p>
           </div>
-          <div className="ml-auto px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-            {connectedCount} actif{connectedCount > 1 ? "s" : ""}
-          </div>
         </div>
-      </motion.div>
+        <div className="px-3.5 py-1.5 rounded-full bg-obsidian text-on-obsidian font-mono text-xs font-semibold w-fit">
+          {connectedCount} actif{connectedCount > 1 ? "s" : ""}
+        </div>
+      </div>
 
       {/* Category filter */}
-      <motion.div
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.4, delay: 0.1 }}
-        className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide"
-      >
+      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
+            type="button"
             onClick={() => setActiveCategory(cat)}
-            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all flex-shrink-0 ${
+            className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
               activeCategory === cat
-                ? "bg-foreground text-background shadow-md"
-                : "bg-card/80 backdrop-blur-sm border border-border/50 text-muted-foreground hover:border-primary/40"
+                ? "bg-cobalt-soft text-light-primary"
+                : "bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
             }`}
           >
             {cat}
           </button>
         ))}
-      </motion.div>
+      </div>
 
       {/* Grid */}
       {loading ? (
         <div className="flex justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          <Loader2 className="w-6 h-6 animate-spin text-light-primary" />
         </div>
       ) : (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeCategory}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-          >
-            {filtered.map((integration, i) => {
-              const connected = isConnected(integration.id);
-              return (
-                <motion.div
-                  key={integration.id}
-                  custom={i}
-                  variants={fadeUp}
-                  initial="hidden"
-                  animate="visible"
-                  layout
-                  whileHover={{ y: -4 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                  className="bg-card/80 backdrop-blur-sm rounded-2xl border border-border/50 overflow-hidden hover:shadow-[0_8px_30px_-8px_hsl(var(--primary)/0.2)] transition-shadow"
-                >
-                  {/* Visual header */}
-                  <div
-                    className={`h-24 ${integration.bgColor} flex items-center justify-center relative overflow-hidden`}
-                  >
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.2),transparent_70%)]" />
-                    <motion.div
-                      className="relative z-10"
-                      whileHover={{ scale: 1.2, rotate: 5 }}
-                      transition={{ type: "spring", stiffness: 400 }}
-                    >
-                      <IntegrationIcon def={integration} size={36} />
-                    </motion.div>
-                    {integration.isPro && (
-                      <motion.div
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
-                        transition={{ delay: 0.3, type: "spring" }}
-                        className="absolute top-3 right-3 w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center shadow-lg"
-                      >
-                        <Crown className="w-3 h-3 text-amber-900" />
-                      </motion.div>
-                    )}
-                    <AnimatePresence>
-                      {connected && (
-                        <motion.div
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          exit={{ scale: 0 }}
-                          className="absolute top-3 left-3 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center shadow-lg"
-                        >
-                          <Check className="w-3 h-3 text-white" />
-                        </motion.div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((integration) => {
+            const connected = isConnected(integration.id);
+            return (
+              <div
+                key={integration.id}
+                className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 flex flex-col justify-between gap-4 hover:border-light-primary/40 transition-colors"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="w-11 h-11 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center shrink-0">
+                      <IntegrationIcon def={integration} size={24} />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {integration.isPro && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-soft text-on-amber-accent font-mono text-[10px] font-semibold">
+                          <Crown className="w-2.5 h-2.5" /> PRO
+                        </span>
                       )}
-                    </AnimatePresence>
+                      {connected && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-soft text-success font-mono text-[10px] font-semibold">
+                          <Check className="w-2.5 h-2.5" /> Actif
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Content */}
-                  <div className="p-4">
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="font-dm font-bold text-sm text-foreground">
-                        {integration.name}
-                      </h3>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${integration.color}`}
-                      >
-                        {integration.category}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
-                      {integration.desc}
-                    </p>
-                    <div className="flex gap-2">
-                      <motion.button
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() =>
-                          connected
-                            ? openConfig(integration)
-                            : openConfig(integration)
-                        }
-                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
-                          connected
-                            ? "bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"
-                            : integration.isPro && profile?.plan === "free"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : "bg-primary text-primary-foreground shadow-sm hover:opacity-90"
-                        }`}
-                      >
-                        {connected ? (
-                          <>
-                            <Settings2 className="w-3 h-3" /> Configurer
-                          </>
-                        ) : integration.isPro && profile?.plan === "free" ? (
-                          "👑 Passer Pro"
-                        ) : (
-                          "Connecter"
-                        )}
-                      </motion.button>
-                      <a
-                        href={integration.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-2 rounded-xl border border-border/50 hover:bg-secondary text-muted-foreground transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                      {integration.name}
+                    </h3>
+                    <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {integration.category}
+                    </span>
                   </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </AnimatePresence>
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                    {integration.desc}
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openConfig(integration)}
+                    className={`flex-1 py-2 px-3 rounded-full text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                      connected
+                        ? "bg-success-soft text-success hover:opacity-90"
+                        : integration.isPro && profile?.plan === "free"
+                          ? "bg-amber-soft text-on-amber-accent hover:opacity-90"
+                          : "bg-light-primary hover:bg-light-primary-container text-light-on-primary"
+                    }`}
+                  >
+                    {connected ? (
+                      <>
+                        <Settings2 className="w-3.5 h-3.5" /> Configurer
+                      </>
+                    ) : integration.isPro && profile?.plan === "free" ? (
+                      "Passer Pro"
+                    ) : (
+                      "Connecter"
+                    )}
+                  </button>
+                  <a
+                    href={integration.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Configuration modal */}
-      <AnimatePresence>
-        {configuring &&
-          (() => {
-            const def = INTEGRATIONS.find((i) => i.id === configuring)!;
-            const connected = isConnected(def.id);
-            return (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto p-4"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setConfiguring(null);
-                }}
-              >
-                <motion.div
-                  initial={{ opacity: 0, y: 40, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 40, scale: 0.95 }}
-                  transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                  className="bg-card rounded-2xl w-full max-w-md shadow-2xl flex flex-col my-auto"
-                  style={{ maxHeight: "calc(100vh - 2rem)" }}
-                >
-                  <div className="flex items-center justify-between p-5 border-b border-border bg-card z-10 flex-shrink-0">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center"
-                        style={{
-                          background: def.bgColor.includes("from-")
-                            ? undefined
-                            : undefined,
-                        }}
-                      >
-                        <IntegrationIcon def={def} size={24} />
-                      </div>
-                      <div>
-                        <h3 className="font-dm font-bold text-base text-foreground">
-                          {def.name}
-                        </h3>
-                        <p className="text-xs text-muted-foreground">
-                          {def.category}
-                        </p>
-                      </div>
+      {configuring &&
+        (() => {
+          const def = INTEGRATIONS.find((i) => i.id === configuring)!;
+          const connected = isConnected(def.id);
+          return (
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setConfiguring(null);
+              }}
+            >
+              <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-xl w-full max-w-md shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between p-5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center">
+                      <IntegrationIcon def={def} size={22} />
                     </div>
+                    <div>
+                      <h3 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
+                        {def.name}
+                      </h3>
+                      <p className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {def.category}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConfiguring(null)}
+                    className="p-1.5 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                    {def.desc}
+                  </p>
+
+                  {def.configFields.map((field) => (
+                    <div key={field.key}>
+                      <label className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface mb-1 block">
+                        {field.label}
+                      </label>
+                      <Input
+                        value={configForm[field.key] || ""}
+                        onChange={(e) =>
+                          setConfigForm((prev) => ({
+                            ...prev,
+                            [field.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={field.placeholder}
+                        className="rounded-lg font-mono text-xs border-light-outline-variant dark:border-dark-outline-variant"
+                      />
+                      <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                        {field.help}
+                      </p>
+                    </div>
+                  ))}
+
+                  {connected && (
+                    <div className="flex items-center gap-2 p-3 bg-success-soft rounded-xl text-success text-xs font-semibold">
+                      <Check className="w-4 h-4" /> Intégration active
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => saveConfig(def)}
+                    disabled={saving}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
+                  >
+                    {saving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    {connected ? "Mettre à jour" : "Connecter"}
+                  </button>
+                  {connected && (
                     <button
-                      onClick={() => setConfiguring(null)}
-                      className="p-1.5 rounded-lg hover:bg-secondary"
+                      type="button"
+                      onClick={() => disconnect(def)}
+                      className="px-4 py-2.5 rounded-full bg-rose-soft text-light-error text-xs font-semibold hover:opacity-90"
                     >
-                      <X className="w-5 h-5" />
+                      Déconnecter
                     </button>
-                  </div>
-
-                  <div className="p-5 space-y-4">
-                    <p className="text-sm text-muted-foreground">{def.desc}</p>
-
-                    {def.configFields.map((field) => (
-                      <div key={field.key}>
-                        <label className="text-sm font-medium text-foreground mb-1 block">
-                          {field.label}
-                        </label>
-                        <Input
-                          value={configForm[field.key] || ""}
-                          onChange={(e) =>
-                            setConfigForm((prev) => ({
-                              ...prev,
-                              [field.key]: e.target.value,
-                            }))
-                          }
-                          placeholder={field.placeholder}
-                          className="rounded-xl"
-                        />
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {field.help}
-                        </p>
-                      </div>
-                    ))}
-
-                    {connected && (
-                      <div className="flex items-center gap-2 p-3 bg-green-50 rounded-xl border border-green-200">
-                        <Check className="w-4 h-4 text-green-600" />
-                        <span className="text-sm text-green-700 font-medium">
-                          Intégration active
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-5 border-t border-border flex gap-3">
-                    <Button
-                      onClick={() => saveConfig(def)}
-                      disabled={saving}
-                      className="flex-1 bg-primary text-primary-foreground rounded-xl"
-                    >
-                      {saving ? (
-                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                      ) : (
-                        <Save className="w-4 h-4 mr-2" />
-                      )}
-                      {connected ? "Mettre à jour" : "Connecter"}
-                    </Button>
-                    {connected && (
-                      <Button
-                        variant="outline"
-                        onClick={() => disconnect(def)}
-                        className="rounded-xl text-red-600 border-red-200 hover:bg-red-50"
-                      >
-                        Déconnecter
-                      </Button>
-                    )}
-                  </div>
-                </motion.div>
-              </motion.div>
-            );
-          })()}
-      </AnimatePresence>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Tips banner */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4, duration: 0.5 }}
-        className="relative rounded-2xl border border-primary/20 p-5 overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 backdrop-blur-xl" />
-        <div className="flex items-start gap-4 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-            <Zap className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h3 className="font-dm font-semibold text-sm text-foreground mb-1">
-              Comment ça marche ?
-            </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Cliquez sur <strong>"Connecter"</strong> pour configurer une
-              intégration. Renseignez vos identifiants (Pixel ID, URL, etc.) et
-              ils seront automatiquement injectés sur votre page publique. Les
-              pixels de tracking se déclenchent à chaque visite.
-            </p>
-          </div>
+      <div className="rounded-xl bg-obsidian text-on-obsidian p-5 flex items-start gap-3.5">
+        <div className="w-9 h-9 rounded-lg bg-amber-accent text-on-amber-accent flex items-center justify-center shrink-0">
+          <Zap className="w-4 h-4" />
         </div>
-      </motion.div>
+        <div>
+          <h3 className="text-sm font-semibold text-on-obsidian mb-1">
+            Comment ça marche ?
+          </h3>
+          <p className="text-xs text-obsidian-muted leading-relaxed">
+            Clique sur &laquo; Connecter &raquo; pour configurer une
+            intégration. Renseigne tes identifiants (Pixel ID, URL, etc.) et ils
+            seront automatiquement injectés sur ta page publique à chaque
+            visite.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

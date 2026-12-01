@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Package,
   Plus,
@@ -10,7 +11,6 @@ import {
   Calendar,
   Briefcase,
   Tag,
-  Lock,
   Crown,
   Sparkles,
   BookOpen,
@@ -18,12 +18,13 @@ import {
   HardDrive,
   Upload,
   X,
+  Wallet,
+  TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { firestoreDB as supabase } from "@/lib/db";
 import { useToast } from "@/hooks/use-toast";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +55,15 @@ interface StoreItem {
   seller_phone: string | null;
   seller_email: string | null;
   header_text: string | null;
+}
+
+interface RecentSale {
+  id: string;
+  description: string | null;
+  amount: number;
+  currency: string;
+  created_at: string;
+  payment_method: string | null;
 }
 
 const ITEM_TYPES = [
@@ -89,23 +99,14 @@ const ITEM_TYPES = [
   },
 ];
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.08,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
-
 export default function DashboardStore({ profile }: Props) {
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [items, setItems] = useState<StoreItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
+  const [revenue30d, setRevenue30d] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [form, setForm] = useState({
     name: "",
@@ -175,6 +176,34 @@ export default function DashboardStore({ profile }: Props) {
         setItems((data as unknown as StoreItem[]) || []);
         setLoading(false);
       });
+
+    if (profile.user_id) {
+      supabase
+        .from("wallets")
+        .select("balance")
+        .eq("user_id", profile.user_id)
+        .single()
+        .then(({ data }) => {
+          if (data) setWalletBalance(Number(data.balance || 0));
+        });
+
+      supabase
+        .from("transactions")
+        .select("id, type, amount, currency, status, description, payment_method, created_at")
+        .eq("user_id", profile.user_id)
+        .order("created_at", { ascending: false })
+        .limit(20)
+        .then(({ data }) => {
+          const txns = (data as Array<RecentSale & { type: string; status: string }>) || [];
+          const sales = txns.filter((t) => t.type === "sale_credit" && t.status === "success");
+          setRecentSales(sales.slice(0, 5));
+          const thirtyDaysAgo = Date.now() - 30 * 86400000;
+          const sum30 = sales
+            .filter((s) => new Date(s.created_at).getTime() >= thirtyDaysAgo)
+            .reduce((acc, s) => acc + Number(s.amount || 0), 0);
+          setRevenue30d(sum30);
+        });
+    }
   }, [profile]);
 
   const handleAdd = async () => {
@@ -223,7 +252,7 @@ export default function DashboardStore({ profile }: Props) {
         seller_email: "",
         header_text: "",
       });
-      toast({ title: "✅ Élément ajouté !" });
+      toast({ title: "Élément ajouté !" });
     }
     setSaving(false);
   };
@@ -249,12 +278,13 @@ export default function DashboardStore({ profile }: Props) {
 
   const getTypeLabel = (type: string) =>
     ITEM_TYPES.find((t) => t.id === type)?.label || "Article";
+
   const getTypeIcon = (type: string) => {
-    if (type === "service") return <Briefcase className="w-3 h-3" />;
-    if (type === "appointment") return <Calendar className="w-3 h-3" />;
-    if (type === "formation_pack") return <BookOpen className="w-3 h-3 text-amber-500" />;
-    if (type === "heavy_digital") return <FileArchive className="w-3 h-3 text-indigo-500" />;
-    return <Tag className="w-3 h-3" />;
+    if (type === "service") return <Briefcase className="w-3.5 h-3.5" />;
+    if (type === "appointment") return <Calendar className="w-3.5 h-3.5" />;
+    if (type === "formation_pack") return <BookOpen className="w-3.5 h-3.5" />;
+    if (type === "heavy_digital") return <FileArchive className="w-3.5 h-3.5" />;
+    return <Tag className="w-3.5 h-3.5" />;
   };
 
   const filteredItems =
@@ -262,260 +292,355 @@ export default function DashboardStore({ profile }: Props) {
       ? items
       : items.filter((i) => i.item_type === filterType);
 
-  // Gate: Business plan only (5 850 FCFA)
   if (!isBusiness) {
     return (
-      <div className="p-4 md:p-6 max-w-3xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center py-12 px-6 rounded-3xl border border-border/50 bg-card shadow-card space-y-6"
-        >
-          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-500 shadow-sm">
+      <div className="p-4 md:p-6 lg:p-8 max-w-3xl mx-auto">
+        <section className="text-center py-10 px-6 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest space-y-6">
+          <div className="w-16 h-16 rounded-full bg-amber-soft flex items-center justify-center mx-auto text-on-amber-accent">
             <Crown className="w-8 h-8" />
           </div>
           <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full font-mono text-mono-sm bg-amber-soft text-on-amber-accent">
               <Sparkles className="w-3.5 h-3.5" /> Exclusif Plan Business — 5 850 FCFA/mois
             </span>
-            <h2 className="font-dm font-bold text-2xl text-foreground">
+            <h2 className="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
               Boutique E-Commerce & Fichiers Lourds
             </h2>
-            <p className="text-sm text-muted-foreground max-w-lg mx-auto leading-relaxed">
-              L'ajout d'articles en ligne, la vente de packs de formation et l'import de fichiers volumineux (vidéos, cours, archives ZIP) sont désormais accessibles <strong>exclusivement avec le plan Business</strong>.
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-lg mx-auto">
+              L'ajout d'articles en ligne, la vente de packs de formation et l'import de fichiers volumineux sont accessibles{" "}
+              <strong>exclusivement avec le plan Business</strong>.
             </p>
-            <div className="p-4 rounded-2xl bg-secondary/40 border border-border/40 text-left text-xs text-muted-foreground max-w-lg mx-auto space-y-1.5 leading-relaxed">
-              <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <HardDrive className="w-4 h-4 text-primary" /> Pourquoi le plan Business ?
+            <div className="p-4 rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant text-left font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-lg mx-auto space-y-1.5">
+              <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface flex items-center gap-1.5">
+                <HardDrive className="w-4 h-4 text-light-primary dark:text-dark-primary" /> Pourquoi le plan Business ?
               </p>
               <p>
-                Le stockage de packs de formation et de fichiers numériques lourds nécessite une infrastructure de stockage cloud dédiée. L'abonnement Business (5 850 FCFA) permet d'activer et de financer cette ressource afin de garantir des téléchargements fiables et sécurisés pour vos acheteurs.
+                Le stockage de packs de formation et de fichiers numériques lourds nécessite une infrastructure cloud dédiée pour garantir des téléchargements fiables et instantanés après paiement Mobile Money.
               </p>
             </div>
           </div>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="pt-2">
             <Button
-              onClick={() => {
-                window.location.href = "/dashboard/abonnement";
-              }}
-              className="gradient-cta text-primary-foreground rounded-xl px-6 h-11 font-bold shadow-blue hover:shadow-blue-lg transition-all"
+              onClick={() => navigate("/dashboard/abonnement")}
+              className="rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary px-7 h-11 font-label text-label-lg"
             >
               <Crown className="w-4 h-4 mr-2" />
               Passer au Plan Business (5 850 FCFA)
             </Button>
           </div>
-        </motion.div>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
-      {/* Header */}
-      <motion.div
-        custom={0}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="flex items-center justify-between"
-      >
+    <div className="p-4 md:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
+      {/* Header action bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-dm font-bold text-xl text-foreground flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-primary" />
-            Ma Boutique
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Articles, services et rendez-vous
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Produits digitaux, services, rendez-vous et retraits Mobile Money
           </p>
         </div>
         <Button
           onClick={() => setAddOpen(true)}
-          className="gradient-cta text-primary-foreground rounded-xl"
+          className="rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary px-5 h-10 font-label text-label-lg gap-1.5"
         >
-          <Plus className="w-4 h-4 mr-1" /> Ajouter
+          <Plus className="w-4 h-4" /> Nouveau produit
         </Button>
-      </motion.div>
+      </div>
 
-      {/* Filter tabs */}
-      <motion.div
-        custom={0.5}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="flex gap-2 flex-wrap"
-      >
+      {/* Warm Amber Wallet Hero + Metrics */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-6 p-6 rounded-xl bg-amber-soft border border-amber-accent/40 text-on-amber-accent flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <span className="font-mono text-mono-sm uppercase">Solde disponible</span>
+              <p className="font-headline text-headline-lg tabular-nums mt-1">
+                {walletBalance.toLocaleString("fr-FR")} FCFA
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard/portefeuille")}
+              className="px-5 py-2 rounded-full bg-obsidian text-on-obsidian font-label text-label-sm hover:bg-light-primary transition-colors shrink-0"
+            >
+              Retirer les fonds
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-amber-accent/25">
+            {["Wave", "Orange Money", "MTN MoMo", "Visa"].map((op) => (
+              <span
+                key={op}
+                className="px-2.5 py-0.5 rounded-full bg-light-surface-container-lowest font-mono text-mono-sm text-on-amber-accent"
+              >
+                {op}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-3 p-6 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant flex flex-col justify-between">
+          <span className="font-mono text-mono-sm text-light-on-surface-variant uppercase">
+            Revenus 30j
+          </span>
+          <p className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums my-2">
+            {revenue30d.toLocaleString("fr-FR")} FCFA
+          </p>
+          <span className="font-mono text-mono-sm text-success inline-flex items-center gap-1">
+            <TrendingUp className="w-3.5 h-3.5" /> Ventes Mobile Money
+          </span>
+        </div>
+
+        <div className="lg:col-span-3 p-6 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant flex flex-col justify-between">
+          <span className="font-mono text-mono-sm text-light-on-surface-variant uppercase">
+            Catalogue actif
+          </span>
+          <p className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums my-2">
+            {items.filter((i) => i.is_active).length} / {items.length}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard/portefeuille")}
+            className="font-label text-label-sm text-light-primary dark:text-dark-primary text-left hover:underline inline-flex items-center gap-1"
+          >
+            <Wallet className="w-3.5 h-3.5" /> Ouvrir le portefeuille →
+          </button>
+        </div>
+      </section>
+
+      {/* Filter pills */}
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {[{ id: "all", label: "Tout" }, ...ITEM_TYPES].map((t) => (
           <button
             key={t.id}
+            type="button"
             onClick={() => setFilterType(t.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all border ${
+            className={`px-4 py-1.5 rounded-full font-label text-label-sm shrink-0 transition-colors ${
               filterType === t.id
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border/40 text-muted-foreground hover:border-border"
+                ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                : "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant hover:border-light-primary"
             }`}
           >
             {t.label}
           </button>
         ))}
-      </motion.div>
+      </div>
 
-      {/* Items list */}
-      <motion.div
-        custom={1}
-        initial="hidden"
-        animate="visible"
-        variants={fadeUp}
-        className="rounded-2xl border border-border/40 shadow-card p-5"
-        style={{ background: "hsl(var(--card))" }}
-      >
-        {loading ? (
-          <div className="flex items-center justify-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      {/* Catalogue & Recent Sales Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-8 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              Catalogue produits
+            </h2>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+              {String(filteredItems.length).padStart(2, "0")}
+            </span>
           </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="text-center py-12 border-2 border-dashed border-border/40 rounded-2xl">
-            <Package className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-            <p className="text-sm font-medium text-foreground">Aucun élément</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Ajoutez votre premier article, service ou rendez-vous
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <AnimatePresence>
-              {filteredItems.map((item, i) => (
-                <motion.div
+
+          {loading ? (
+            <div className="flex items-center justify-center py-12 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80">
+              <Loader2 className="w-6 h-6 animate-spin text-light-primary" />
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <div className="text-center py-12 border-2 border-dashed border-light-outline-variant dark:border-dark-outline-variant rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+              <Package className="w-12 h-12 text-light-on-surface-variant/40 mx-auto mb-3" />
+              <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                Aucun élément
+              </p>
+              <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                Ajoutez votre premier article, formation ou rendez-vous
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {filteredItems.map((item) => (
+                <article
                   key={item.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: i * 0.03 }}
-                  className={`rounded-xl border p-4 transition-all ${item.is_active ? "border-border/40 bg-secondary/20" : "border-border/20 opacity-50"}`}
+                  className={`rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border overflow-hidden flex flex-col transition-opacity ${
+                    item.is_active
+                      ? "border-light-outline-variant/80 dark:border-dark-outline-variant"
+                      : "border-light-outline-variant/40 opacity-55"
+                  }`}
                 >
-                  {item.image_url && (
-                    <img
-                      src={item.image_url}
-                      alt={item.name}
-                      className="w-full h-32 object-cover rounded-lg mb-3"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = "none";
-                      }}
-                    />
+                  {item.image_url ? (
+                    <div className="h-36 bg-light-surface-container-low">
+                      <img
+                        src={item.image_url}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = "none";
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="h-28 bg-cobalt-soft/70 flex items-center justify-center text-light-primary">
+                      <ShoppingBag className="w-8 h-8" />
+                    </div>
                   )}
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                      {getTypeIcon(item.item_type)}{" "}
-                      {getTypeLabel(item.item_type)}
-                    </span>
-                  </div>
-                  {item.header_text && (
-                    <p className="text-[11px] text-muted-foreground font-medium mb-1">
-                      {item.header_text}
-                    </p>
-                  )}
-                  <h4 className="font-dm font-bold text-sm text-foreground truncate">
-                    {item.name}
-                  </h4>
-                  {item.description && (
-                    <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                      {item.description}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between mt-3">
+
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                     <div>
-                      <span className="text-lg font-bold text-primary">
-                        {item.price.toLocaleString("fr-FR")} {item.currency}
-                      </span>
-                      <p className="text-[10px] text-muted-foreground">
-                        Client paie:{" "}
-                        {Math.round(item.price * 1.07).toLocaleString("fr-FR")}{" "}
-                        {item.currency}
-                      </p>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="inline-flex items-center gap-1 font-mono text-mono-sm px-2.5 py-0.5 rounded-full bg-cobalt-soft text-light-primary">
+                          {getTypeIcon(item.item_type)}
+                          {getTypeLabel(item.item_type)}
+                        </span>
+                        {item.stock !== null && (
+                          <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                            Stock: {item.stock}
+                          </span>
+                        )}
+                      </div>
+                      {item.header_text && (
+                        <p className="font-mono text-mono-sm text-amber-accent mb-0.5">
+                          {item.header_text}
+                        </p>
+                      )}
+                      <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                        {item.name}
+                      </h3>
+                      {item.description && (
+                        <p className="font-body text-body-sm text-light-on-surface-variant mt-1 line-clamp-2">
+                          {item.description}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleToggle(item)}
-                        className="p-1.5 rounded-lg hover:bg-secondary transition-colors"
-                        title={item.is_active ? "Désactiver" : "Activer"}
-                      >
-                        {item.is_active ? (
-                          <Eye className="w-4 h-4 text-green-500" />
-                        ) : (
-                          <EyeOff className="w-4 h-4 text-muted-foreground" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(item.id)}
-                        disabled={deletingId === item.id}
-                        className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      >
-                        {deletingId === item.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                      </button>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                      <div>
+                        <span className="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">
+                          {item.price.toLocaleString("fr-FR")} FCFA
+                        </span>
+                        <p className="font-mono text-[10px] text-light-on-surface-variant">
+                          Client paie :{" "}
+                          {Math.round(item.price * 1.03).toLocaleString("fr-FR")} FCFA
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(item)}
+                          className="p-2 rounded-full hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors"
+                          title={item.is_active ? "Désactiver" : "Activer"}
+                        >
+                          {item.is_active ? (
+                            <Eye className="w-4 h-4 text-success" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 text-light-on-surface-variant" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id)}
+                          disabled={deletingId === item.id}
+                          className="p-2 rounded-full hover:bg-rose-soft text-light-on-surface-variant hover:text-rose-accent transition-colors"
+                          title="Supprimer"
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  {item.stock !== null && (
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                      Stock : {item.stock}
-                    </p>
-                  )}
-                </motion.div>
+                </article>
               ))}
-            </AnimatePresence>
+            </div>
+          )}
+        </section>
+
+        {/* Recent Sales */}
+        <section className="lg:col-span-4 space-y-4">
+          <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+            Ventes récentes
+          </h2>
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant/50">
+            {recentSales.length === 0 ? (
+              <div className="p-6 text-center">
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Vos ventes récentes apparaîtront ici dès votre première commande.
+                </p>
+              </div>
+            ) : (
+              recentSales.map((sale) => (
+                <div
+                  key={sale.id}
+                  className="p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                      {sale.description || "Vente Boutique"}
+                    </p>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {new Date(sale.created_at).toLocaleDateString("fr-FR", {
+                        day: "numeric",
+                        month: "short",
+                      })}
+                      {sale.payment_method ? ` · ${sale.payment_method}` : ""}
+                    </p>
+                  </div>
+                  <span className="font-mono text-mono-sm text-success tabular-nums shrink-0">
+                    +{Number(sale.amount).toLocaleString("fr-FR")} FCFA
+                  </span>
+                </div>
+              ))
+            )}
           </div>
-        )}
-      </motion.div>
+        </section>
+      </div>
 
       {/* Add item dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-lg rounded-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg rounded-xl max-h-[90vh] overflow-y-auto bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
           <DialogHeader>
-            <DialogTitle className="font-dm">Nouvel élément</DialogTitle>
+            <DialogTitle className="font-display text-display-lg-mobile">
+              Nouvel élément
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            {/* Type selection */}
             <div>
-              <label className="text-sm font-medium mb-2 block">Type *</label>
+              <label className="font-label text-label-sm mb-2 block">Type *</label>
               <div className="grid grid-cols-3 gap-2">
                 {ITEM_TYPES.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
                     onClick={() => setForm((f) => ({ ...f, item_type: t.id }))}
-                    className={`p-3 rounded-xl border-2 text-center transition-all ${
+                    className={`p-3 rounded-xl border text-center transition-colors ${
                       form.item_type === t.id
-                        ? "border-primary bg-primary/5"
-                        : "border-border/40"
+                        ? "border-light-primary bg-cobalt-soft/50 text-light-primary"
+                        : "border-light-outline-variant/60 dark:border-dark-outline-variant"
                     }`}
                   >
-                    <t.Icon
-                      className={`w-5 h-5 mx-auto mb-1 ${form.item_type === t.id ? "text-primary" : "text-muted-foreground"}`}
-                    />
-                    <p className="text-xs font-medium">{t.label}</p>
+                    <t.Icon className="w-5 h-5 mx-auto mb-1" />
+                    <p className="font-label text-[11px]">{t.label}</p>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Header */}
             <div>
-              <label className="text-sm font-medium">En-tête / Header</label>
+              <label className="font-label text-label-sm block mb-1">
+                En-tête / Header
+              </label>
               <Input
                 value={form.header_text}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, header_text: e.target.value }))
                 }
-                placeholder="Ex: 🔥 Offre limitée"
-                className="rounded-xl"
+                placeholder="Ex: Offre limitée"
+                className="rounded-lg"
               />
             </div>
 
-            {/* Name */}
             <div>
-              <label className="text-sm font-medium">Nom *</label>
+              <label className="font-label text-label-sm block mb-1">Nom *</label>
               <Input
                 value={form.name}
                 onChange={(e) =>
@@ -526,15 +651,16 @@ export default function DashboardStore({ profile }: Props) {
                     ? "Consultation Marketing"
                     : form.item_type === "appointment"
                       ? "Rendez-vous 30min"
-                      : "T-shirt Premium"
+                      : "Kit UI Studio & Notion"
                 }
-                className="rounded-xl"
+                className="rounded-lg"
               />
             </div>
 
-            {/* Description */}
             <div>
-              <label className="text-sm font-medium">Description</label>
+              <label className="font-label text-label-sm block mb-1">
+                Description
+              </label>
               <textarea
                 value={form.description}
                 onChange={(e) =>
@@ -542,14 +668,15 @@ export default function DashboardStore({ profile }: Props) {
                 }
                 placeholder="Description détaillée..."
                 rows={3}
-                className="w-full px-3 py-2 rounded-xl border border-input bg-background text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2 rounded-lg border border-light-outline-variant/70 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm resize-none focus:outline-none focus:border-light-primary"
               />
             </div>
 
-            {/* Price & Stock */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Prix (XAF) *</label>
+                <label className="font-label text-label-sm block mb-1">
+                  Prix (FCFA) *
+                </label>
                 <Input
                   type="number"
                   value={form.price}
@@ -557,20 +684,18 @@ export default function DashboardStore({ profile }: Props) {
                     setForm((f) => ({ ...f, price: e.target.value }))
                   }
                   placeholder="5000"
-                  className="rounded-xl"
+                  className="rounded-lg"
                 />
                 {form.price && (
-                  <p className="text-[10px] text-muted-foreground mt-1">
-                    Client paiera:{" "}
-                    {Math.round(parseInt(form.price) * 1.07).toLocaleString(
-                      "fr-FR",
-                    )}{" "}
-                    XAF (frais 7% inclus)
+                  <p className="font-mono text-[10px] text-light-on-surface-variant mt-1">
+                    Client paiera :{" "}
+                    {Math.round(parseInt(form.price) * 1.03).toLocaleString("fr-FR")}{" "}
+                    FCFA (3% inclus)
                   </p>
                 )}
               </div>
               <div>
-                <label className="text-sm font-medium">Stock</label>
+                <label className="font-label text-label-sm block mb-1">Stock</label>
                 <Input
                   type="number"
                   value={form.stock}
@@ -578,19 +703,18 @@ export default function DashboardStore({ profile }: Props) {
                     setForm((f) => ({ ...f, stock: e.target.value }))
                   }
                   placeholder="Illimité"
-                  className="rounded-xl"
+                  className="rounded-lg"
                 />
               </div>
             </div>
 
-            {/* Image URL + Direct Upload */}
             <div>
-              <label className="text-sm font-medium mb-1.5 block">
+              <label className="font-label text-label-sm mb-1.5 block">
                 Image / Visuel du produit
               </label>
               <div className="space-y-2">
                 {form.image_url && (
-                  <div className="relative h-28 w-full rounded-xl overflow-hidden border border-border/60 bg-muted/30">
+                  <div className="relative h-28 w-full rounded-xl overflow-hidden border border-light-outline-variant/60">
                     <img
                       src={form.image_url}
                       alt="Aperçu"
@@ -599,7 +723,7 @@ export default function DashboardStore({ profile }: Props) {
                     <button
                       type="button"
                       onClick={() => setForm((f) => ({ ...f, image_url: "" }))}
-                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 text-white hover:bg-black/80"
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-obsidian/75 text-on-obsidian"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -610,16 +734,14 @@ export default function DashboardStore({ profile }: Props) {
                     type="button"
                     onClick={() => storeImgInputRef.current?.click()}
                     disabled={uploadingStoreImg}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/15 transition-colors flex-shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-cobalt-soft text-light-primary font-label text-label-sm shrink-0"
                   >
                     {uploadingStoreImg ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Upload className="w-3.5 h-3.5" />
                     )}
-                    <span>
-                      {uploadingStoreImg ? "Import..." : "Importer photo"}
-                    </span>
+                    <span>{uploadingStoreImg ? "Import..." : "Importer photo"}</span>
                   </button>
                   <input
                     ref={storeImgInputRef}
@@ -634,28 +756,28 @@ export default function DashboardStore({ profile }: Props) {
                       setForm((f) => ({ ...f, image_url: e.target.value }))
                     }
                     placeholder="Ou coller une URL https://..."
-                    className="rounded-xl flex-1 text-xs"
+                    className="rounded-lg flex-1 text-xs"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Catégorie */}
             <div>
-              <label className="text-sm font-medium">Catégorie</label>
+              <label className="font-label text-label-sm block mb-1">
+                Catégorie
+              </label>
               <Input
                 value={form.category}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, category: e.target.value }))
                 }
-                placeholder="Vêtements, Digital, Consulting..."
-                className="rounded-xl"
+                placeholder="Digital, Formation, Consulting..."
+                className="rounded-lg"
               />
             </div>
 
-            {/* Redirect URL after payment */}
             <div>
-              <label className="text-sm font-medium">
+              <label className="font-label text-label-sm block mb-1">
                 Lien de redirection après paiement
               </label>
               <Input
@@ -664,65 +786,44 @@ export default function DashboardStore({ profile }: Props) {
                   setForm((f) => ({ ...f, redirect_url: e.target.value }))
                 }
                 placeholder="https://mon-site.com/merci"
-                className="rounded-xl"
+                className="rounded-lg"
               />
-              <p className="text-[10px] text-muted-foreground mt-1">
-                Le client sera redirigé ici après un paiement réussi
-              </p>
             </div>
 
-            {/* Seller contact info */}
-            <div className="rounded-xl border border-border/40 p-4 space-y-3">
-              <p className="text-sm font-semibold text-foreground">
-                Coordonnées du vendeur
-              </p>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">
-                  Nom
-                </label>
-                <Input
-                  value={form.seller_name}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, seller_name: e.target.value }))
-                  }
-                  placeholder={profile?.display_name || "Votre nom"}
-                  className="rounded-xl h-9"
-                />
-              </div>
+            <div className="rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant p-4 space-y-3">
+              <p className="font-title text-title-md">Coordonnées du vendeur</p>
+              <Input
+                value={form.seller_name}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, seller_name: e.target.value }))
+                }
+                placeholder={profile?.display_name || "Votre nom"}
+                className="rounded-lg h-9"
+              />
               <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Téléphone
-                  </label>
-                  <Input
-                    value={form.seller_phone}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, seller_phone: e.target.value }))
-                    }
-                    placeholder="6XXXXXXXX"
-                    className="rounded-xl h-9"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Email
-                  </label>
-                  <Input
-                    value={form.seller_email}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, seller_email: e.target.value }))
-                    }
-                    placeholder="email@..."
-                    className="rounded-xl h-9"
-                  />
-                </div>
+                <Input
+                  value={form.seller_phone}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, seller_phone: e.target.value }))
+                  }
+                  placeholder="6XXXXXXXX"
+                  className="rounded-lg h-9"
+                />
+                <Input
+                  value={form.seller_email}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, seller_email: e.target.value }))
+                  }
+                  placeholder="email@..."
+                  className="rounded-lg h-9"
+                />
               </div>
             </div>
 
             <Button
               onClick={handleAdd}
               disabled={saving || !form.name || !form.price}
-              className="w-full gradient-cta text-primary-foreground rounded-xl"
+              className="w-full rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg h-11"
             >
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin mr-2" />

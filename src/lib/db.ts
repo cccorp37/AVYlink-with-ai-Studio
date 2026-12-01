@@ -4,6 +4,23 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 const _storageUrlMap = new Map<string, string>();
 
+function broadcastRealtimeSync(table: string, eventType: "INSERT" | "UPDATE" | "DELETE", record?: any) {
+  if (typeof window === "undefined") return;
+  try {
+    if ("BroadcastChannel" in window) {
+      const bc = new BroadcastChannel("avylink_realtime");
+      bc.postMessage({ table, eventType, record, ts: Date.now() });
+      bc.close();
+    }
+  } catch (_) {}
+  try {
+    localStorage.setItem(
+      "avylink_realtime_ping",
+      JSON.stringify({ table, eventType, id: record?.id || null, ts: Date.now() }),
+    );
+  } catch (_) {}
+}
+
 function cleanDataForFirestore(obj: any): any {
   if (obj === undefined) return null;
   if (obj === null) return null;
@@ -251,51 +268,55 @@ class FirebaseQueryBuilder {
         const cleanedPayload = cleanDataForFirestore(this.data);
         try {
           if (Array.isArray(cleanedPayload)) {
-             const res = [];
-             for (const d of cleanedPayload) {
-                let docId = d.id;
-                let itemData = { ...d };
-                if (docId) {
-                  await setDoc(doc(db, this.table, docId), { ...itemData, id: docId }, { merge: true });
-                } else {
-                  const docRef = await addDoc(colRef, itemData);
-                  docId = docRef.id;
-                  await setDoc(docRef, { id: docId }, { merge: true });
-                }
-                res.push({ ...itemData, id: docId });
+              const res = [];
+              for (const d of cleanedPayload) {
+                 let docId = d.id;
+                 let itemData = { ...d };
+                 if (docId) {
+                   await setDoc(doc(db, this.table, docId), { ...itemData, id: docId }, { merge: true });
+                 } else {
+                   const docRef = await addDoc(colRef, itemData);
+                   docId = docRef.id;
+                   await setDoc(docRef, { id: docId }, { merge: true });
+                 }
+                 const createdItem = { ...itemData, id: docId };
+                 res.push(createdItem);
+                 broadcastRealtimeSync(this.table, "INSERT", createdItem);
+              }
+              return this.isSingle ? { data: res[0] || null, error: null } : { data: res, error: null };
+           } else {
+              let docId = cleanedPayload.id;
+              let itemData = { ...cleanedPayload };
+              if (docId) {
+                await setDoc(doc(db, this.table, docId), { ...itemData, id: docId }, { merge: true });
+              } else {
+                const docRef = await addDoc(colRef, itemData);
+                docId = docRef.id;
+                await setDoc(docRef, { id: docId }, { merge: true });
+              }
+              const created = { ...itemData, id: docId };
+              broadcastRealtimeSync(this.table, "INSERT", created);
+              return this.isSingle ? { data: created, error: null } : { data: [created], error: null };
+           }
+         } catch (insertErr: any) {
+           try {
+             const res = await fetch("/api/db/mutate", {
+               method: "POST",
+               headers: { "Content-Type": "application/json" },
+               body: JSON.stringify({ action: "insert", table: this.table, data: cleanedPayload }),
+             });
+             const sData = await res.json();
+             const resData = sData.data;
+             broadcastRealtimeSync(this.table, "INSERT", Array.isArray(resData) ? resData[0] : resData);
+             if (this.isSingle && Array.isArray(resData)) {
+               return { data: resData[0] || null, error: null };
              }
-             return this.isSingle ? { data: res[0] || null, error: null } : { data: res, error: null };
-          } else {
-             let docId = cleanedPayload.id;
-             let itemData = { ...cleanedPayload };
-             if (docId) {
-               await setDoc(doc(db, this.table, docId), { ...itemData, id: docId }, { merge: true });
-             } else {
-               const docRef = await addDoc(colRef, itemData);
-               docId = docRef.id;
-               await setDoc(docRef, { id: docId }, { merge: true });
-             }
-             const created = { ...itemData, id: docId };
-             return this.isSingle ? { data: created, error: null } : { data: [created], error: null };
-          }
-        } catch (insertErr: any) {
-          try {
-            const res = await fetch("/api/db/mutate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "insert", table: this.table, data: cleanedPayload }),
-            });
-            const sData = await res.json();
-            const resData = sData.data;
-            if (this.isSingle && Array.isArray(resData)) {
-              return { data: resData[0] || null, error: null };
-            }
-            return { data: resData || [], error: null };
-          } catch (_) {
-            return { data: null, error: insertErr };
-          }
-        }
-      }
+             return { data: resData || [], error: null };
+           } catch (_) {
+             return { data: null, error: insertErr };
+           }
+         }
+       }
       
       if (this.action === 'update' || this.action === 'delete') {
         for (const cond of this.conditions) {
@@ -313,10 +334,17 @@ class FirebaseQueryBuilder {
             const docRef = doc(db, this.table, idCond.value);
             if (this.action === 'update') {
               await setDoc(docRef, { ...cleanedUpdate, id: idCond.value }, { merge: true });
-              affectedDocs.push({ ...cleanedUpdate, id: idCond.value });
+              const freshSnap = await getDoc(docRef);
+              const fullDoc = freshSnap.exists()
+                ? { id: freshSnap.id, ...freshSnap.data() }
+                : { ...cleanedUpdate, id: idCond.value };
+              affectedDocs.push(fullDoc);
+              broadcastRealtimeSync(this.table, "UPDATE", fullDoc);
             } else {
               await deleteDoc(docRef);
-              affectedDocs.push({ id: idCond.value });
+              const deletedDoc = { id: idCond.value };
+              affectedDocs.push(deletedDoc);
+              broadcastRealtimeSync(this.table, "DELETE", deletedDoc);
             }
           } else {
             let q = query(colRef);
@@ -332,10 +360,14 @@ class FirebaseQueryBuilder {
               const prevData = d.data();
               if (this.action === 'update') {
                 await setDoc(doc(db, this.table, d.id), { ...cleanedUpdate, id: d.id }, { merge: true });
-                affectedDocs.push({ ...prevData, ...cleanedUpdate, id: d.id });
+                const fullDoc = { ...prevData, ...cleanedUpdate, id: d.id };
+                affectedDocs.push(fullDoc);
+                broadcastRealtimeSync(this.table, "UPDATE", fullDoc);
               } else {
                 await deleteDoc(doc(db, this.table, d.id));
-                affectedDocs.push({ id: d.id });
+                const deletedDoc = { id: d.id, ...prevData };
+                affectedDocs.push(deletedDoc);
+                broadcastRealtimeSync(this.table, "DELETE", deletedDoc);
               }
             }
           }
@@ -359,6 +391,11 @@ class FirebaseQueryBuilder {
             });
             const idCond = this.conditions.find(c => c.column === 'id' && c.operator === '==');
             const fallbackItem = idCond ? { id: idCond.value, ...cleanedUpdate } : cleanedUpdate;
+            broadcastRealtimeSync(
+              this.table,
+              this.action === "delete" ? "DELETE" : "UPDATE",
+              fallbackItem,
+            );
             return this.isSingle ? { data: fallbackItem, error: null } : { data: [fallbackItem], error: null };
           } catch (_) {
             return { data: null, error: mutErr };
@@ -396,64 +433,82 @@ const waitForInitialAuth = () => {
 };
 
 async function compressImageFile(file: File | Blob, bucket: string): Promise<string> {
-  const rawDataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-
   if (typeof window === "undefined" || typeof document === "undefined") {
-    return rawDataUrl;
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   }
 
   const fileType = (file as File).type || "";
-  if (fileType && !fileType.startsWith("image/")) {
-    return rawDataUrl;
+  if (fileType && !fileType.startsWith("image/") && fileType !== "application/octet-stream") {
+    throw new Error("Format de fichier non pris en charge. Choisissez une image JPG, PNG ou WebP.");
   }
 
-  return new Promise<string>((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const isAvatar = bucket === "avatars";
-        const maxW = isAvatar ? 512 : 1400;
-        const maxH = isAvatar ? 512 : 850;
-        let width = img.naturalWidth || img.width || maxW;
-        let height = img.naturalHeight || img.height || maxH;
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Impossible de décoder cette image. Essayez un format JPG ou PNG."));
+      el.src = objectUrl;
+    });
 
-        if (width > maxW || height > maxH) {
-          const ratio = Math.min(maxW / width, maxH / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
-        }
+    const isAvatar = bucket === "avatars";
+    const maxW = isAvatar ? 420 : 1200;
+    const maxH = isAvatar ? 420 : 680;
+    const maxTargetLen = isAvatar ? 95_000 : 185_000;
 
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(rawDataUrl);
-          return;
-        }
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, 0, 0, width, height);
+    let width = img.naturalWidth || img.width || maxW;
+    let height = img.naturalHeight || img.height || maxH;
 
-        const quality = isAvatar ? 0.86 : 0.82;
-        let compressed = canvas.toDataURL("image/jpeg", quality);
-        // Ensure we stay well below Firestore 1MB document limit (~350KB max per image)
-        if (compressed.length > 360000) {
-          compressed = canvas.toDataURL("image/jpeg", 0.68);
-        }
-        resolve(compressed);
-      } catch {
-        resolve(rawDataUrl);
-      }
+    if (width > maxW || height > maxH) {
+      const ratio = Math.min(maxW / width, maxH / height);
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+    }
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Contexte graphique indisponible pour traiter l'image.");
+    }
+
+    const renderScaled = (w: number, h: number, q: number) => {
+      canvas.width = w;
+      canvas.height = h;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", q);
     };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
-  });
+
+    let quality = isAvatar ? 0.85 : 0.8;
+    let compressed = renderScaled(width, height, quality);
+
+    while (compressed.length > maxTargetLen && quality > 0.44) {
+      quality -= 0.1;
+      compressed = renderScaled(width, height, quality);
+    }
+
+    // If still above safe cap, downscale dimensions by 25%
+    if (compressed.length > maxTargetLen) {
+      compressed = renderScaled(
+        Math.max(120, Math.round(width * 0.75)),
+        Math.max(120, Math.round(height * 0.75)),
+        0.58,
+      );
+    }
+
+    return compressed;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export const firestoreDB = {
@@ -872,58 +927,106 @@ export const firestoreDB = {
         callback: (payload: any) => void
       ) => {
         if (filter?.table) {
-          try {
-            const colRef = collection(db, filter.table);
-            let isFirst = true;
-            const unsub = onSnapshot(
-              colRef,
-              (snapshot) => {
-                if (isFirst) {
-                  isFirst = false;
-                  return;
-                }
-                snapshot.docChanges().forEach((change) => {
-                  const docData = { id: change.doc.id, ...change.doc.data() };
-                  const eventType =
-                    change.type === "added"
-                      ? "INSERT"
-                      : change.type === "modified"
-                        ? "UPDATE"
-                        : "DELETE";
+          const match = filter.filter?.match(/([a-zA-Z0-9_]+)=eq\.(.+)/);
+          const filterField = match?.[1];
+          const filterVal = match?.[2];
 
-                  if (filter.filter) {
-                    const match = filter.filter.match(/([a-zA-Z0-9_]+)=eq\.(.+)/);
-                    if (match) {
-                      const [, field, expectedVal] = match;
-                      if (String((docData as any)[field]) !== String(expectedVal)) {
-                        return;
-                      }
-                    }
+          const matchesEvent = (eventType: string) =>
+            !filter.event || filter.event === "*" || filter.event === eventType;
+
+          // 1. Instant same-browser BroadcastChannel + storage sync
+          if (typeof window !== "undefined") {
+            if ("BroadcastChannel" in window) {
+              try {
+                const bc = new BroadcastChannel("avylink_realtime");
+                bc.onmessage = (ev) => {
+                  const msg = ev.data;
+                  if (!msg || msg.table !== filter.table) return;
+                  if (!matchesEvent(msg.eventType)) return;
+                  if (filterField && msg.record) {
+                    const recVal = filterField === "id" ? msg.record.id : msg.record[filterField];
+                    if (recVal !== undefined && String(recVal) !== String(filterVal)) return;
                   }
+                  callback({
+                    eventType: msg.eventType,
+                    new: msg.record || {},
+                    old: msg.eventType === "DELETE" ? msg.record : undefined,
+                  });
+                };
+                unsubs.push(() => bc.close());
+              } catch (_) {}
+            }
+          }
 
-                  if (
-                    filter.event &&
-                    filter.event !== "*" &&
-                    filter.event !== eventType
-                  ) {
+          // 2. Scoped Firestore realtime listener
+          try {
+            let isFirst = true;
+            if (filterField === "id" && filterVal) {
+              const docRef = doc(db, filter.table, filterVal);
+              const unsub = onSnapshot(
+                docRef,
+                (docSnap) => {
+                  if (isFirst) {
+                    isFirst = false;
                     return;
                   }
+                  if (!docSnap.exists()) {
+                    if (matchesEvent("DELETE")) {
+                      callback({ eventType: "DELETE", new: { id: docSnap.id }, old: { id: docSnap.id } });
+                    }
+                    return;
+                  }
+                  const docData = { id: docSnap.id, ...docSnap.data() };
+                  if (matchesEvent("UPDATE")) {
+                    callback({ eventType: "UPDATE", new: docData });
+                  }
+                },
+                (err) => {
+                  console.warn(`Firestore doc onSnapshot [${channelName}] notice:`, err.message);
+                },
+              );
+              unsubs.push(unsub);
+            } else {
+              const colRef = collection(db, filter.table);
+              const qTarget =
+                filterField && filterVal
+                  ? query(colRef, where(filterField, "==", filterVal))
+                  : colRef;
 
-                  callback({
-                    eventType,
-                    new: docData,
-                    old: eventType === "DELETE" ? docData : undefined,
+              const unsub = onSnapshot(
+                qTarget,
+                (snapshot) => {
+                  if (isFirst) {
+                    isFirst = false;
+                    return;
+                  }
+                  snapshot.docChanges().forEach((change) => {
+                    const docData = { id: change.doc.id, ...change.doc.data() };
+                    const eventType =
+                      change.type === "added"
+                        ? "INSERT"
+                        : change.type === "modified"
+                          ? "UPDATE"
+                          : "DELETE";
+
+                    if (!matchesEvent(eventType)) return;
+
+                    callback({
+                      eventType,
+                      new: docData,
+                      old: eventType === "DELETE" ? docData : undefined,
+                    });
                   });
-                });
-              },
-              (err) => {
-                console.warn(
-                  `Firestore onSnapshot channel [${channelName}] notice:`,
-                  err.message
-                );
-              }
-            );
-            unsubs.push(unsub);
+                },
+                (err) => {
+                  console.warn(
+                    `Firestore onSnapshot channel [${channelName}] notice:`,
+                    err.message
+                  );
+                }
+              );
+              unsubs.push(unsub);
+            }
           } catch (e) {
             console.warn(`Firestore onSnapshot channel setup notice:`, e);
           }

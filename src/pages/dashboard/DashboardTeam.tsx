@@ -9,11 +9,9 @@ import {
   Edit3,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { firestoreDB as supabase } from "@/lib/db";
-import { motion, AnimatePresence } from "framer-motion";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -42,23 +40,17 @@ const ROLES = [
   },
 ];
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
+interface TeamMember {
+  id: string;
+  email: string;
+  role: string;
+  status?: string;
+}
 
 export default function DashboardTeam({ profile }: Props) {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [members, setMembers] = useState<any[]>([]);
+  const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("viewer");
@@ -76,7 +68,7 @@ export default function DashboardTeam({ profile }: Props) {
       .select("*")
       .eq("profile_id", profile.id)
       .order("created_at", { ascending: false });
-    setMembers(data || []);
+    setMembers((data as TeamMember[]) || []);
     setLoading(false);
   };
 
@@ -97,7 +89,7 @@ export default function DashboardTeam({ profile }: Props) {
       });
     } else {
       toast({
-        title: "✅ Invitation envoyée !",
+        title: "Invitation envoyée",
         description: `${inviteEmail} a été invité en tant que ${inviteRole}.`,
       });
       setInviteEmail("");
@@ -113,57 +105,45 @@ export default function DashboardTeam({ profile }: Props) {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Header */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Users className="w-5 h-5 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
-              Multi-utilisateurs
-            </h2>
-            <p className="text-sm text-muted-foreground">
+            <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+              Équipe &amp; accès
+            </h1>
+            <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Invite des collaborateurs à gérer ton profil
             </p>
           </div>
-          <div className="ml-auto px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-            {members.length} membre{members.length > 1 ? "s" : ""}
-          </div>
         </div>
-      </motion.div>
+        <span className="px-3.5 py-1.5 rounded-full bg-obsidian text-on-obsidian font-mono text-xs font-semibold w-fit">
+          {members.length} membre{members.length > 1 ? "s" : ""}
+        </span>
+      </div>
 
       {/* Invite form */}
-      <motion.div
-        custom={1}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-      >
-        <h3 className="font-dm font-bold text-base text-foreground flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-primary" /> Inviter un membre
-        </h3>
-        <div className="flex gap-3 flex-wrap">
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
+          <UserPlus className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+          Inviter un membre
+        </h2>
+        <div className="flex gap-2.5 flex-wrap">
           <Input
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
             placeholder="email@exemple.com"
-            className="rounded-xl flex-1 min-w-[200px]"
+            className="rounded-lg flex-1 min-w-[200px] border-light-outline-variant dark:border-dark-outline-variant"
             type="email"
           />
           <select
             value={inviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-border bg-background text-sm"
+            className="px-3 py-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-sm text-light-on-surface dark:text-dark-on-surface"
           >
             {ROLES.map((r) => (
               <option key={r.value} value={r.value}>
@@ -171,109 +151,107 @@ export default function DashboardTeam({ profile }: Props) {
               </option>
             ))}
           </select>
-          <Button
+          <button
+            type="button"
             onClick={handleInvite}
             disabled={sending || !inviteEmail.trim()}
-            className="bg-primary text-primary-foreground rounded-xl"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
           >
             {sending ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <UserPlus className="w-4 h-4 mr-2" />
+              <UserPlus className="w-4 h-4" />
             )}
             Inviter
-          </Button>
+          </button>
         </div>
 
-        {/* Roles explanation */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
           {ROLES.map((role) => (
             <div
               key={role.value}
-              className="p-3 rounded-xl border border-border/50 bg-muted/20"
+              className="p-3 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60"
             >
-              <div className="flex items-center gap-2 mb-1">
-                <role.icon className="w-3.5 h-3.5 text-primary" />
-                <span className="text-xs font-semibold text-foreground">
+              <div className="flex items-center gap-1.5 mb-1">
+                <role.icon className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+                <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
                   {role.label}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">{role.desc}</p>
+              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {role.desc}
+              </p>
             </div>
           ))}
         </div>
-      </motion.div>
+      </div>
 
       {/* Members list */}
-      <motion.div
-        custom={2}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm overflow-hidden"
-      >
-        <div className="px-5 py-3 border-b border-border/50">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-            Membres de l'équipe
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden">
+        <div className="px-5 py-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+          <p className="font-mono text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
+            Membres de l&apos;équipe
           </p>
         </div>
+
         {loading ? (
           <div className="p-8 flex justify-center">
-            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+            <Loader2 className="w-5 h-5 animate-spin text-light-primary" />
           </div>
         ) : members.length === 0 ? (
-          <div className="p-8 text-center">
-            <Users className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">
+          <div className="p-10 text-center">
+            <Users className="w-8 h-8 text-light-on-surface-variant/30 mx-auto mb-2" />
+            <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Aucun membre invité pour le moment
             </p>
           </div>
         ) : (
-          <AnimatePresence>
-            {members.map((member, i) => {
+          <div className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant">
+            {members.map((member) => {
               const role =
                 ROLES.find((r) => r.value === member.role) || ROLES[2];
               const RoleIcon = role.icon;
               return (
-                <motion.div
+                <div
                   key={member.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className="flex items-center gap-4 px-5 py-4 border-b border-border/30 last:border-0"
+                  className="flex items-center gap-3.5 px-5 py-4"
                 >
-                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
-                    {member.email[0].toUpperCase()}
+                  <div className="w-10 h-10 rounded-full bg-cobalt-soft text-light-primary flex items-center justify-center font-bold text-sm shrink-0">
+                    {member.email[0]?.toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
+                    <p className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface truncate">
                       {member.email}
                     </p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="inline-flex items-center gap-1 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                         <RoleIcon className="w-3 h-3" /> {role.label}
                       </span>
                       <span
-                        className={`text-xs px-2 py-0.5 rounded-full ${member.status === "pending" ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-green-50 text-green-600 border border-green-200"}`}
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                          member.status === "pending"
+                            ? "bg-amber-soft text-on-amber-accent"
+                            : "bg-success-soft text-success"
+                        }`}
                       >
                         {member.status === "pending" ? "En attente" : "Actif"}
                       </span>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <button
+                    type="button"
                     onClick={() => handleRemove(member.id)}
-                    className="text-muted-foreground hover:text-destructive"
+                    aria-label="Retirer le membre"
+                    className="p-2 rounded-full text-light-on-surface-variant hover:text-light-error hover:bg-rose-soft/60 transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </Button>
-                </motion.div>
+                  </button>
+                </div>
               );
             })}
-          </AnimatePresence>
+          </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -7,14 +7,11 @@ import {
   Pause,
   Trophy,
   Plus,
-  BarChart3,
+  Flame,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/useAuth";
 import { firestoreDB as supabase } from "@/lib/db";
-import { motion, AnimatePresence } from "framer-motion";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -22,24 +19,29 @@ interface Props {
   profile: Profile | null;
 }
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.06,
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
+interface ClickRow {
+  id?: string;
+  x_percent: number | string;
+  y_percent: number | string;
+}
 
-function HeatmapVisualization({ clicks }: { clicks: any[] }) {
+interface AbTestRow {
+  id: string;
+  name: string;
+  status: string;
+  winner?: string | null;
+  started_at?: string | null;
+  variant_a_views?: number;
+  variant_b_views?: number;
+  variant_a_clicks?: number;
+  variant_b_clicks?: number;
+}
+
+function HeatmapVisualization({ clicks }: { clicks: ClickRow[] }) {
   if (clicks.length === 0) {
     return (
-      <div className="aspect-[9/16] max-w-[280px] mx-auto bg-muted/20 rounded-2xl border border-border/50 flex items-center justify-center">
-        <p className="text-sm text-muted-foreground text-center px-4">
+      <div className="aspect-[9/16] max-w-[280px] mx-auto bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-2xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
+        <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant text-center px-5 leading-relaxed">
           Pas encore de données de clics.
           <br />
           Les clics sur ta page publique apparaîtront ici.
@@ -49,33 +51,28 @@ function HeatmapVisualization({ clicks }: { clicks: any[] }) {
   }
 
   return (
-    <div className="aspect-[9/16] max-w-[280px] mx-auto bg-muted/10 rounded-2xl border border-border/50 relative overflow-hidden">
-      {/* Phone frame */}
-      <div className="absolute top-0 inset-x-0 h-6 bg-foreground/5 rounded-t-2xl flex items-center justify-center">
-        <div className="w-16 h-1 rounded-full bg-foreground/10" />
+    <div className="aspect-[9/16] max-w-[280px] mx-auto bg-obsidian rounded-2xl border-4 border-dark-surface-container relative overflow-hidden">
+      <div className="absolute top-2 inset-x-0 flex justify-center">
+        <div className="w-16 h-1.5 rounded-full bg-white/15" />
       </div>
-      {/* Heatmap dots */}
       {clicks.map((click, i) => {
         const x = Number(click.x_percent);
         const y = Number(click.y_percent);
         return (
-          <motion.div
+          <div
             key={click.id || i}
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 0.6 }}
-            transition={{ delay: i * 0.02 }}
-            className="absolute w-6 h-6 rounded-full"
+            className="absolute w-6 h-6 rounded-full opacity-70"
             style={{
               left: `${x}%`,
               top: `${y}%`,
               transform: "translate(-50%, -50%)",
-              background: `radial-gradient(circle, hsl(0 85% 50% / 0.7), hsl(40 95% 55% / 0.3), transparent)`,
+              background:
+                "radial-gradient(circle, rgba(225,29,72,0.85), rgba(245,158,11,0.4), transparent)",
             }}
           />
         );
       })}
-      {/* Aggregated zones */}
-      <div className="absolute bottom-4 inset-x-4 flex justify-between text-xs text-muted-foreground">
+      <div className="absolute bottom-3 inset-x-4 flex justify-between font-mono text-[10px] text-obsidian-muted">
         <span>{clicks.length} clics</span>
         <span>Dernières 24h</span>
       </div>
@@ -84,10 +81,9 @@ function HeatmapVisualization({ clicks }: { clicks: any[] }) {
 }
 
 export default function DashboardHeatmap({ profile }: Props) {
-  const { user } = useAuth();
   const { toast } = useToast();
-  const [clicks, setClicks] = useState<any[]>([]);
-  const [abTests, setAbTests] = useState<any[]>([]);
+  const [clicks, setClicks] = useState<ClickRow[]>([]);
+  const [abTests, setAbTests] = useState<AbTestRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"heatmap" | "ab">("heatmap");
   const [newTestName, setNewTestName] = useState("");
@@ -113,8 +109,8 @@ export default function DashboardHeatmap({ profile }: Props) {
         .eq("profile_id", profile.id)
         .order("created_at", { ascending: false }),
     ]);
-    setClicks(clicksRes.data || []);
-    setAbTests(abRes.data || []);
+    setClicks((clicksRes.data as ClickRow[]) || []);
+    setAbTests((abRes.data as AbTestRow[]) || []);
     setLoading(false);
   };
 
@@ -134,28 +130,28 @@ export default function DashboardHeatmap({ profile }: Props) {
         variant: "destructive",
       });
     } else {
-      toast({ title: "✅ Test A/B créé !" });
+      toast({ title: "Test A/B créé" });
       setNewTestName("");
       loadData();
     }
     setCreatingTest(false);
   };
 
-  const handleToggleTest = async (test: any) => {
+  const handleToggleTest = async (test: AbTestRow) => {
     const newStatus = test.status === "running" ? "paused" : "running";
     const updates: Record<string, unknown> = { status: newStatus };
     if (newStatus === "running" && !test.started_at)
       updates.started_at = new Date().toISOString();
     await supabase.from("ab_tests").update(updates).eq("id", test.id);
     toast({
-      title:
-        newStatus === "running" ? "▶️ Test démarré" : "⏸️ Test mis en pause",
+      title: newStatus === "running" ? "Test démarré" : "Test mis en pause",
     });
     loadData();
   };
 
-  const handleEndTest = async (test: any) => {
-    const winner = test.variant_a_clicks >= test.variant_b_clicks ? "A" : "B";
+  const handleEndTest = async (test: AbTestRow) => {
+    const winner =
+      (test.variant_a_clicks || 0) >= (test.variant_b_clicks || 0) ? "A" : "B";
     await supabase
       .from("ab_tests")
       .update({
@@ -164,275 +160,256 @@ export default function DashboardHeatmap({ profile }: Props) {
         ended_at: new Date().toISOString(),
       })
       .eq("id", test.id);
-    toast({ title: `🏆 Test terminé — Variante ${winner} gagne !` });
+    toast({ title: `Test terminé — Variante ${winner} gagne` });
     loadData();
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Header */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 relative overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_60%)]" />
-        <div className="flex items-center gap-3 relative z-10">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Activity className="w-5 h-5 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <Activity className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-dm font-bold text-lg text-foreground">
-              Heatmap & A/B Testing
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Visualise les clics et optimise tes conversions
+            <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+              Heatmap &amp; A/B Testing
+            </h1>
+            <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Visualise les zones chaudes de clics et optimise tes conversions
             </p>
           </div>
         </div>
-      </motion.div>
 
-      {/* Tabs */}
-      <div className="flex gap-2">
-        {[
-          { id: "heatmap" as const, label: "🔥 Heatmap", icon: Activity },
-          { id: "ab" as const, label: "🧪 A/B Tests", icon: FlaskConical },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-              tab === t.id
-                ? "bg-foreground text-background shadow-md"
-                : "bg-card/80 backdrop-blur-sm border border-border/50 text-muted-foreground"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        {/* Tabs */}
+        <div className="flex gap-2">
+          {[
+            { id: "heatmap" as const, label: "Heatmap", Icon: Flame },
+            { id: "ab" as const, label: "Tests A/B", Icon: FlaskConical },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors ${
+                tab === t.id
+                  ? "bg-obsidian text-on-obsidian"
+                  : "bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              }`}
+            >
+              <t.Icon className="w-3.5 h-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
         <div className="p-12 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <Loader2 className="w-6 h-6 animate-spin text-light-primary" />
         </div>
       ) : tab === "heatmap" ? (
-        <motion.div
-          custom={1}
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-        >
+        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-5">
           <div className="flex items-center justify-between">
-            <h3 className="font-dm font-bold text-base text-foreground">
+            <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
               Carte de chaleur des clics
-            </h3>
-            <span className="text-xs text-muted-foreground">
+            </h2>
+            <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {clicks.length} clics enregistrés
             </span>
           </div>
+
           <HeatmapVisualization clicks={clicks} />
+
           <div className="grid grid-cols-3 gap-3">
             {[
               {
                 label: "Zone haute",
                 value: clicks.filter((c) => Number(c.y_percent) < 33).length,
-                color: "text-red-500",
+                cls: "text-rose-accent",
               },
               {
                 label: "Zone milieu",
                 value: clicks.filter(
                   (c) => Number(c.y_percent) >= 33 && Number(c.y_percent) < 66,
                 ).length,
-                color: "text-amber-500",
+                cls: "text-amber-accent",
               },
               {
                 label: "Zone basse",
                 value: clicks.filter((c) => Number(c.y_percent) >= 66).length,
-                color: "text-green-500",
+                cls: "text-success",
               },
             ].map((zone) => (
               <div
                 key={zone.label}
-                className="p-3 rounded-xl border border-border/50 bg-muted/10 text-center"
+                className="p-3.5 rounded-xl border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 text-center"
               >
-                <p className={`text-lg font-bold ${zone.color}`}>
+                <p className={`font-display text-2xl tabular-nums ${zone.cls}`}>
                   {zone.value}
                 </p>
-                <p className="text-xs text-muted-foreground">{zone.label}</p>
+                <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {zone.label}
+                </p>
               </div>
             ))}
           </div>
-        </motion.div>
+        </div>
       ) : (
         <div className="space-y-4">
-          {/* Create A/B test */}
-          <motion.div
-            custom={1}
-            variants={fadeUp}
-            initial="hidden"
-            animate="visible"
-            className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-          >
-            <h3 className="font-dm font-bold text-base text-foreground flex items-center gap-2">
-              <FlaskConical className="w-4 h-4 text-primary" /> Créer un test
-              A/B
-            </h3>
-            <div className="flex gap-3">
+          <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
+            <h2 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+              Créer un test A/B
+            </h2>
+            <div className="flex gap-2.5">
               <Input
                 value={newTestName}
                 onChange={(e) => setNewTestName(e.target.value)}
                 placeholder="Nom du test (ex: Titre du profil)"
-                className="rounded-xl flex-1"
+                className="rounded-lg flex-1 border-light-outline-variant dark:border-dark-outline-variant"
               />
-              <Button
+              <button
+                type="button"
                 onClick={handleCreateTest}
                 disabled={creatingTest || !newTestName.trim()}
-                className="bg-primary text-primary-foreground rounded-xl"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors disabled:opacity-60"
               >
                 {creatingTest ? (
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Plus className="w-4 h-4" />
                 )}
                 Créer
-              </Button>
+              </button>
             </div>
-          </motion.div>
+          </div>
 
-          {/* A/B tests list */}
-          <AnimatePresence>
-            {abTests.map((test, i) => {
-              const totalA = test.variant_a_views || 0;
-              const totalB = test.variant_b_views || 0;
-              const clicksA = test.variant_a_clicks || 0;
-              const clicksB = test.variant_b_clicks || 0;
-              const rateA =
-                totalA > 0 ? ((clicksA / totalA) * 100).toFixed(1) : "0.0";
-              const rateB =
-                totalB > 0 ? ((clicksB / totalB) * 100).toFixed(1) : "0.0";
+          {abTests.map((test) => {
+            const totalA = test.variant_a_views || 0;
+            const totalB = test.variant_b_views || 0;
+            const clicksA = test.variant_a_clicks || 0;
+            const clicksB = test.variant_b_clicks || 0;
+            const rateA =
+              totalA > 0 ? ((clicksA / totalA) * 100).toFixed(1) : "0.0";
+            const rateB =
+              totalB > 0 ? ((clicksB / totalB) * 100).toFixed(1) : "0.0";
 
-              return (
-                <motion.div
-                  key={test.id}
-                  custom={i + 2}
-                  variants={fadeUp}
-                  initial="hidden"
-                  animate="visible"
-                  className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm p-5 space-y-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="font-dm font-bold text-sm text-foreground">
-                        {test.name}
-                      </h4>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full mt-1 inline-block ${
-                          test.status === "running"
-                            ? "bg-green-50 text-green-600 border border-green-200"
-                            : test.status === "completed"
-                              ? "bg-blue-50 text-blue-600 border border-blue-200"
-                              : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {test.status === "running"
-                          ? "▶️ En cours"
+            return (
+              <div
+                key={test.id}
+                className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+                      {test.name}
+                    </h3>
+                    <span
+                      className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full mt-1 inline-block ${
+                        test.status === "running"
+                          ? "bg-success-soft text-success"
                           : test.status === "completed"
-                            ? "✅ Terminé"
-                            : test.status === "paused"
-                              ? "⏸️ Pause"
-                              : "📝 Brouillon"}
-                      </span>
-                    </div>
-                    <div className="flex gap-2">
-                      {test.status !== "completed" && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleToggleTest(test)}
-                            className="rounded-xl"
+                            ? "bg-cobalt-soft text-light-primary"
+                            : "bg-light-surface-container-low text-light-on-surface-variant"
+                      }`}
+                    >
+                      {test.status === "running"
+                        ? "En cours"
+                        : test.status === "completed"
+                          ? "Terminé"
+                          : test.status === "paused"
+                            ? "En pause"
+                            : "Brouillon"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    {test.status !== "completed" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTest(test)}
+                          className="p-2 rounded-full border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low"
+                        >
+                          {test.status === "running" ? (
+                            <Pause className="w-3.5 h-3.5" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {test.status === "running" && (
+                          <button
+                            type="button"
+                            onClick={() => handleEndTest(test)}
+                            className="p-2 rounded-full bg-amber-soft text-on-amber-accent hover:opacity-90"
                           >
-                            {test.status === "running" ? (
-                              <Pause className="w-3.5 h-3.5" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5" />
-                            )}
-                          </Button>
-                          {test.status === "running" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleEndTest(test)}
-                              className="rounded-xl"
-                            >
-                              <Trophy className="w-3.5 h-3.5" />
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </div>
+                            <Trophy className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
+                </div>
 
-                  {/* Variants comparison */}
-                  <div className="grid grid-cols-2 gap-4">
-                    {[
-                      {
-                        label: "Variante A",
-                        views: totalA,
-                        clicks: clicksA,
-                        rate: rateA,
-                        isWinner: test.winner === "A",
-                      },
-                      {
-                        label: "Variante B",
-                        views: totalB,
-                        clicks: clicksB,
-                        rate: rateB,
-                        isWinner: test.winner === "B",
-                      },
-                    ].map((variant) => (
-                      <div
-                        key={variant.label}
-                        className={`p-4 rounded-xl border ${variant.isWinner ? "border-green-300 bg-green-50/50" : "border-border/50 bg-muted/10"}`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold text-foreground">
-                            {variant.label}
-                          </span>
-                          {variant.isWinner && (
-                            <Trophy className="w-3.5 h-3.5 text-green-600" />
-                          )}
-                        </div>
-                        <p className="text-2xl font-bold text-foreground">
-                          {variant.rate}%
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Taux de conversion
-                        </p>
-                        <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-                          <span>{variant.views} vues</span>
-                          <span>{variant.clicks} clics</span>
-                        </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    {
+                      label: "Variante A",
+                      views: totalA,
+                      clicks: clicksA,
+                      rate: rateA,
+                      isWinner: test.winner === "A",
+                    },
+                    {
+                      label: "Variante B",
+                      views: totalB,
+                      clicks: clicksB,
+                      rate: rateB,
+                      isWinner: test.winner === "B",
+                    },
+                  ].map((variant) => (
+                    <div
+                      key={variant.label}
+                      className={`p-4 rounded-xl border ${
+                        variant.isWinner
+                          ? "border-success bg-success-soft/30"
+                          : "border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+                          {variant.label}
+                        </span>
+                        {variant.isWinner && (
+                          <Trophy className="w-3.5 h-3.5 text-success" />
+                        )}
                       </div>
-                    ))}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
+                      <p className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        {variant.rate}%
+                      </p>
+                      <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Taux de conversion
+                      </p>
+                      <div className="flex justify-between mt-2 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <span>{variant.views} vues</span>
+                        <span>{variant.clicks} clics</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
 
           {abTests.length === 0 && (
-            <div className="text-center py-12 bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50">
-              <FlaskConical className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">
+            <div className="text-center py-12 rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+              <FlaskConical className="w-8 h-8 text-light-on-surface-variant/30 mx-auto mb-2" />
+              <p className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
                 Aucun test A/B pour le moment
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Crée un test pour optimiser tes conversions
+              <p className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                Crée un test ci-dessus pour comparer deux variantes de ta page.
               </p>
             </div>
           )}

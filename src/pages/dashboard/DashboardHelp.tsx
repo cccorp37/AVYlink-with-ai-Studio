@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
 import {
   BookOpen,
   Rocket,
@@ -21,19 +20,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { useNavigate } from "react-router-dom";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 14 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: i * 0.05,
-      duration: 0.4,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  }),
-};
-
 interface Tutorial {
   icon: typeof Rocket;
   title: string;
@@ -49,10 +35,10 @@ const TUTORIALS: Tutorial[] = [
     duration: "2 min",
     title: "Créer ma première page AvyLink",
     steps: [
-      "Va dans « Ma Page » depuis le menu de gauche.",
+      "Va dans « Ma Page » depuis le menu du Studio.",
       "Renseigne ton nom affiché, ta bio et choisis un nom d'utilisateur (ton URL : avylink.app/u/ton-nom).",
-      "Upload un avatar et une bannière (1200×400 recommandé).",
-      "Clique sur « Voir mon profil public » en haut à droite pour vérifier le rendu.",
+      "Importe un avatar et une bannière (1200×400 recommandé).",
+      "Clique sur « Voir » en haut à droite pour vérifier le rendu public.",
     ],
   },
   {
@@ -61,9 +47,9 @@ const TUTORIALS: Tutorial[] = [
     duration: "1 min",
     title: "Ajouter et organiser mes liens",
     steps: [
-      "Ouvre l'onglet « Liens » dans le menu.",
-      "Clique sur « Ajouter un lien », colle l'URL — l'icône est détectée automatiquement (YouTube, Spotify, TikTok…).",
-      "Glisse-dépose les liens pour les réorganiser.",
+      "Ouvre l'onglet « Liens & Blocs » dans le Studio.",
+      "Clique sur « Ajouter », colle l'URL — l'icône est détectée automatiquement (YouTube, Spotify, TikTok…).",
+      "Réorganise tes liens et blocs en un clic.",
       "Active/désactive un lien avec le bouton interrupteur sans le supprimer.",
     ],
   },
@@ -74,8 +60,8 @@ const TUTORIALS: Tutorial[] = [
     title: "Personnaliser l'apparence de ma page",
     steps: [
       "Va dans « Apparence » pour choisir un thème, une police et une couleur principale.",
-      "Utilise « Modèles » pour partir d'un design prêt à l'emploi (24 templates thématiques).",
-      "Active le badge Verified depuis « Ma Page » (offert sur les plans payants).",
+      "Utilise « Modèles » pour partir d'un design prêt à l'emploi.",
+      "Active le badge Vérifié depuis « Ma Page » (offert sur les plans payants).",
       "Désactive « Fait avec AvyLink » depuis « Ma Page » > Pied de page (plans payants).",
     ],
   },
@@ -85,7 +71,7 @@ const TUTORIALS: Tutorial[] = [
     duration: "2 min",
     title: "Créer plusieurs pages (mode multipage)",
     steps: [
-      "Clique sur le sélecteur de page en haut de la sidebar (ou sur la pastille « Mes pages » en mobile).",
+      "Clique sur le sélecteur de page en haut de la sidebar (ou sur la pastille en mobile).",
       "Appuie sur « Créer une nouvelle page » (Starter = 3 pages, Premium = illimité).",
       "Pour dupliquer : survole une page → icône copie → choisis « Copier le design » ou « Copier tout ».",
       "Bascule entre tes pages à tout moment depuis le sélecteur.",
@@ -98,9 +84,9 @@ const TUTORIALS: Tutorial[] = [
     title: "Vendre sur ma page (boutique intégrée)",
     steps: [
       "Ouvre « Boutique » et ajoute tes produits (prix en FCFA, photos, description).",
-      "Active le paiement MeSomb (Mobile Money) ou Stripe (CB) depuis « Portefeuille ».",
+      "Active le paiement MeSomb (Mobile Money) depuis « Portefeuille ».",
       "Les acheteurs paient directement sur ta page, tu reçois les fonds dans ton portefeuille AvyLink.",
-      "Retire tes gains via virement bancaire ou Mobile Money depuis « Portefeuille ».",
+      "Retire tes gains via Mobile Money depuis « Portefeuille ».",
     ],
   },
   {
@@ -109,7 +95,7 @@ const TUTORIALS: Tutorial[] = [
     duration: "1 min",
     title: "Comprendre mes analytics",
     steps: [
-      "« Analytics » affiche tes vues, clics, taux de conversion et top pays.",
+      "« Analytics » affiche tes vues, clics, taux de conversion et liens les plus cliqués.",
       "« Heatmap & A/B » te montre où les visiteurs cliquent le plus.",
       "Connecte Google Analytics / Meta Pixel depuis « Intégrations » pour aller plus loin.",
     ],
@@ -133,8 +119,8 @@ const TUTORIALS: Tutorial[] = [
     steps: [
       "Ouvre « Abonnement » dans le menu.",
       "Compare Gratuit / Starter / Premium / Business.",
-      "Paie en CB (Stripe) ou Mobile Money (MeSomb).",
-      "Tu peux annuler ou changer de plan à tout moment.",
+      "Paie directement en Mobile Money (Orange Money / MTN MoMo via MeSomb).",
+      "Tu peux changer de plan à tout moment.",
     ],
   },
   {
@@ -153,7 +139,7 @@ const TUTORIALS: Tutorial[] = [
 const TIPS = [
   "Mets ton lien le plus important en premier — c'est lui qui reçoit le plus de clics.",
   "Une bonne bannière de 1200×400 augmente le taux de conversion de 30%.",
-  "Active le badge Verified pour gagner la confiance instantanée de tes visiteurs.",
+  "Active le badge Vérifié pour gagner la confiance instantanée de tes visiteurs.",
   "Réponds aux messages de support sous 24h pour booster ta réputation.",
   "Partage ta page AvyLink en bio Instagram/TikTok — c'est fait pour ça.",
   "Crée plusieurs pages (mode multipage) pour séparer tes projets perso et pro.",
@@ -172,204 +158,160 @@ export default function DashboardHelp() {
   );
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
       {/* Hero */}
-      <motion.div
-        custom={0}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="relative overflow-hidden rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl shadow-sm p-5 md:p-6"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.12),transparent_60%)]" />
-        <div className="relative">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-              <BookOpen className="w-5 h-5 text-primary" strokeWidth={1.8} />
-            </div>
-            <div>
-              <h1 className="font-dm font-bold text-xl md:text-2xl text-foreground">
-                Comment utiliser AvyLink
-              </h1>
-              <p className="text-xs md:text-sm text-muted-foreground">
-                Tutoriels, astuces et bonnes pratiques pour aller plus loin.
-              </p>
-            </div>
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 md:p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <BookOpen className="w-5 h-5" />
           </div>
-          <div className="relative mt-4">
-            <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-              strokeWidth={1.8}
-            />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un tutoriel (ex: liens, badge, boutique...)"
-              className="pl-9 h-11 rounded-xl"
-            />
+          <div>
+            <h1 className="font-display text-3xl text-light-on-surface dark:text-dark-on-surface leading-tight">
+              Centre d&apos;aide AvyLink
+            </h1>
+            <p className="text-xs sm:text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Tutoriels, astuces et bonnes pratiques pour aller plus loin.
+            </p>
           </div>
         </div>
-      </motion.div>
+        <div className="relative">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-on-surface-variant" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher un tutoriel (ex: liens, badge, boutique...)"
+            className="pl-10 h-11 rounded-full border-light-outline-variant dark:border-dark-outline-variant"
+          />
+        </div>
+      </div>
 
       {/* Daily tip */}
-      <motion.div
-        custom={1}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-4 flex items-start gap-3"
-      >
-        <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center flex-shrink-0">
-          <Lightbulb className="w-4 h-4 text-amber-600" strokeWidth={1.8} />
+      <div className="rounded-xl bg-amber-soft/70 dark:bg-amber-accent/10 border border-amber-accent/30 p-4 flex items-start gap-3">
+        <div className="w-9 h-9 rounded-lg bg-amber-accent text-on-amber-accent flex items-center justify-center shrink-0">
+          <Lightbulb className="w-4 h-4" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 mb-1">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-on-amber-accent dark:text-amber-accent mb-0.5">
             Astuce du jour
           </p>
-          <p className="text-sm text-foreground leading-snug">
+          <p className="text-sm text-light-on-surface dark:text-dark-on-surface leading-snug">
             {TIPS[new Date().getDate() % TIPS.length]}
           </p>
         </div>
-      </motion.div>
+      </div>
 
       {/* Quick links */}
-      <motion.div
-        custom={2}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="grid grid-cols-2 md:grid-cols-4 gap-2.5"
-      >
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         {[
           { label: "Ma Page", icon: Rocket, to: "/dashboard/page" },
           { label: "Mes liens", icon: Link2, to: "/dashboard/liens" },
           { label: "Modèles", icon: Sparkles, to: "/dashboard/modeles" },
           { label: "Support", icon: MessageSquare, to: "/dashboard/support" },
         ].map((item) => (
-          <motion.button
+          <button
             key={item.label}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.97 }}
+            type="button"
             onClick={() => navigate(item.to)}
-            className="flex flex-col items-start gap-2 p-3 rounded-xl border border-border/50 bg-card/80 hover:border-primary/30 hover:bg-primary/5 transition"
+            className="flex flex-col items-start gap-2 p-3.5 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-light-primary/50 transition-colors"
           >
-            <item.icon className="w-4 h-4 text-primary" strokeWidth={1.8} />
-            <span className="text-xs font-semibold text-foreground">
+            <item.icon className="w-4 h-4 text-light-primary dark:text-dark-primary" />
+            <span className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
               {item.label}
             </span>
-          </motion.button>
+          </button>
         ))}
-      </motion.div>
+      </div>
 
       {/* Tutorials */}
-      <motion.div
-        custom={3}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="bg-card/80 backdrop-blur-xl rounded-2xl border border-border/50 shadow-sm overflow-hidden"
-      >
-        <div className="px-5 py-3 border-b border-border/50 flex items-center justify-between">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+      <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden">
+        <div className="px-5 py-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant flex items-center justify-between">
+          <p className="font-mono text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
             Tutoriels ({filtered.length})
           </p>
-          <PlayCircle
-            className="w-4 h-4 text-muted-foreground"
-            strokeWidth={1.8}
-          />
+          <PlayCircle className="w-4 h-4 text-light-on-surface-variant" />
         </div>
 
         {filtered.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            Aucun tutoriel trouvé pour « {query} ».
+          <div className="p-8 text-center text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Aucun tutoriel trouvé pour &laquo; {query} &raquo;.
           </div>
         ) : (
-          filtered.map((tuto, idx) => {
-            const isOpen = openIdx === idx;
-            return (
-              <div
-                key={tuto.title}
-                className="border-b border-border/30 last:border-0"
-              >
-                <button
-                  onClick={() => setOpenIdx(isOpen ? null : idx)}
-                  className="w-full flex items-center gap-3 px-5 py-4 hover:bg-secondary/40 transition text-left"
-                >
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 flex items-center justify-center flex-shrink-0">
-                    <tuto.icon
-                      className="w-4 h-4 text-primary"
-                      strokeWidth={1.8}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded-md bg-secondary text-[10px] font-semibold text-muted-foreground">
-                        {tuto.category}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">
-                        {tuto.duration}
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-foreground leading-snug">
-                      {tuto.title}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className={`w-4 h-4 text-muted-foreground flex-shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`}
-                    strokeWidth={1.8}
-                  />
-                </button>
-                {isOpen && (
-                  <motion.ol
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    className="px-5 pb-4 pl-[68px] space-y-2"
+          <div className="divide-y divide-light-outline-variant/50 dark:divide-dark-outline-variant">
+            {filtered.map((tuto, idx) => {
+              const isOpen = openIdx === idx;
+              return (
+                <div key={tuto.title}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenIdx(isOpen ? null : idx)}
+                    className="w-full flex items-center gap-3.5 px-5 py-4 hover:bg-light-surface-container-low/50 dark:hover:bg-dark-surface-container-low/50 transition-colors text-left"
                   >
-                    {tuto.steps.map((step, i) => (
-                      <li
-                        key={i}
-                        className="text-sm text-muted-foreground leading-relaxed flex gap-2.5"
-                      >
-                        <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center mt-0.5">
-                          {i + 1}
+                    <div className="w-9 h-9 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+                      <tuto.icon className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[10px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {tuto.category}
                         </span>
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </motion.ol>
-                )}
-              </div>
-            );
-          })
+                        <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {tuto.duration}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface leading-snug">
+                        {tuto.title}
+                      </p>
+                    </div>
+                    <ChevronRight
+                      className={`w-4 h-4 text-light-on-surface-variant shrink-0 transition-transform ${
+                        isOpen ? "rotate-90" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <ol className="px-5 pb-4 pl-[68px] space-y-2.5">
+                      {tuto.steps.map((step, i) => (
+                        <li
+                          key={i}
+                          className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed flex gap-2.5"
+                        >
+                          <span className="shrink-0 w-5 h-5 rounded-full bg-cobalt-soft text-light-primary font-mono text-[10px] font-bold flex items-center justify-center mt-0.5">
+                            {i + 1}
+                          </span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
-      </motion.div>
+      </div>
 
       {/* FAQ shortcut */}
-      <motion.div
-        custom={4}
-        variants={fadeUp}
-        initial="hidden"
-        animate="visible"
-        className="rounded-2xl border border-border/50 bg-card/80 p-5 flex items-center gap-4"
-      >
-        <div className="w-11 h-11 rounded-2xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-          <MessageSquare className="w-5 h-5 text-primary" strokeWidth={1.8} />
+      <div className="rounded-xl bg-obsidian text-on-obsidian p-5 flex items-center gap-4">
+        <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+          <MessageSquare className="w-5 h-5 text-on-obsidian" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-foreground">
-            Tu n'as pas trouvé ta réponse ?
+          <p className="text-sm font-semibold text-on-obsidian">
+            Tu n&apos;as pas trouvé ta réponse ?
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-obsidian-muted">
             Notre équipe répond en moins de 24h.
           </p>
         </div>
         <button
+          type="button"
           onClick={() => navigate("/dashboard/support")}
-          className="px-4 py-2 rounded-xl gradient-cta text-primary-foreground text-xs font-bold shadow-blue hover:opacity-95 transition"
+          className="px-4 py-2 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-semibold transition-colors shrink-0"
         >
           Contacter
         </button>
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -44,6 +44,7 @@ type Profile = Tables<"profiles">;
 
 const getPageTitles = (t: (k: string) => string): Record<string, string> => ({
   "/dashboard": t("overview"),
+  "/dashboard/profil": t("profile_settings"),
   "/dashboard/page": t("my_page"),
   "/dashboard/liens": t("links"),
   "/dashboard/apparence": t("appearance"),
@@ -143,19 +144,27 @@ const Dashboard = () => {
 
       // If no profiles exist, create a real persisted profile in Firestore
       if (list.length === 0) {
-        const defaultUsername = (user.email?.split("@")[0] || "user")
+        const pendingClaim = (localStorage.getItem("avylink_pending_username") || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, "")
+          .slice(0, 24);
+        const fallbackUsername = (user.email?.split("@")[0] || "user")
           .replace(/[^a-zA-Z0-9_]/g, "")
           .slice(0, 20) || "user";
+        const defaultUsername = pendingClaim.length >= 3 ? pendingClaim : fallbackUsername;
+        if (pendingClaim) {
+          localStorage.removeItem("avylink_pending_username");
+        }
 
         const newInitial = {
           user_id: user.id,
           username: isAdmin ? "admin" : defaultUsername,
           display_name: (user as any).user_metadata?.full_name || (isAdmin ? "Administrateur AvyLink" : "Mon Profil"),
-          bio: "Bienvenue sur ma page AvyLink ✨",
+          bio: "Bienvenue sur ma page officielle AvyLink.",
           plan: isAdmin ? "business" : "free",
           theme: "modern",
           button_style: "rounded",
-          font_style: "inter",
+          font_style: "instrument_sans",
           is_verified: isAdmin,
           verified_badge_style: "star",
           created_at: new Date().toISOString(),
@@ -229,17 +238,14 @@ const Dashboard = () => {
 
   if (loading || profileLoading) {
     return (
-      <div
-        className="min-h-screen flex items-center justify-center"
-        style={{ background: "var(--gradient-hero)" }}
-      >
+      <div className="min-h-screen flex items-center justify-center bg-light-surface dark:bg-dark-surface">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           className="flex flex-col items-center gap-3"
         >
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground font-medium">
+          <Loader2 className="w-8 h-8 animate-spin text-light-primary dark:text-dark-primary" />
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium">
             Chargement...
           </p>
         </motion.div>
@@ -248,10 +254,7 @@ const Dashboard = () => {
   }
 
   return (
-    <div
-      className="min-h-screen flex w-full"
-      style={{ background: "hsl(210, 20%, 98%)" }}
-    >
+    <div className="min-h-screen flex w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
       <DashboardSidebar
         profile={profile}
         profiles={profiles}
@@ -260,7 +263,7 @@ const Dashboard = () => {
         onProfileDeleted={handleProfileDeleted}
       />
 
-      <div className="flex-1 flex flex-col min-h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-screen min-w-0 overflow-hidden">
         <DashboardTopbar profile={profile} title={currentTitle} />
         <NotificationBanner />
 
@@ -275,10 +278,26 @@ const Dashboard = () => {
               }
             />
             <Route
+              path="/profil"
+              element={
+                <AnimatedPage>
+                  <DashboardPage
+                    profile={profile}
+                    onUpdate={updateProfile}
+                    initialSection="profile"
+                  />
+                </AnimatedPage>
+              }
+            />
+            <Route
               path="/page"
               element={
                 <AnimatedPage>
-                  <DashboardPage profile={profile} onUpdate={updateProfile} />
+                  <DashboardPage
+                    profile={profile}
+                    onUpdate={updateProfile}
+                    initialSection="blocks"
+                  />
                 </AnimatedPage>
               }
             />

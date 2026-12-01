@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Camera,
   Save,
@@ -28,7 +28,6 @@ import {
   ExternalLink,
   BadgeCheck,
   Smartphone,
-  Palette,
   ArrowRight,
   Lock,
   EyeOff,
@@ -40,9 +39,6 @@ import {
   FileArchive,
   Crown,
   Sparkles,
-  LayoutTemplate,
-  AlignLeft,
-  AlignCenter,
   Share2,
   Layers,
   Clock,
@@ -53,6 +49,9 @@ import {
   QrCode,
   Upload,
   Image as ImageIcon,
+  Search,
+  Download,
+  User,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import SocialIcon, {
@@ -68,6 +67,15 @@ import type { Tables } from "@/lib/types";
 import { VerifiedBadge, BADGE_STYLES } from "@/components/VerifiedBadge";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { ProfileShareQRModal } from "@/components/ProfileShareQRModal";
+import { StudioTabs } from "@/components/dashboard/StudioTabs";
+import {
+  downloadMediaFile,
+  parseAppearanceConfig,
+  GRADIENT_PRESETS,
+  PORTFOLIO_FONT_MAP,
+  getPatternStyle,
+  isHexDark,
+} from "@/lib/appearance";
 import { motion } from "framer-motion";
 
 const PAGE_THEMES = [
@@ -102,6 +110,7 @@ type Profile = Tables<"profiles">;
 interface Props {
   profile: Profile | null;
   onUpdate: (updates: Partial<Profile>) => Promise<void>;
+  initialSection?: "profile" | "blocks";
 }
 
 interface PageBlock {
@@ -113,76 +122,101 @@ interface PageBlock {
   is_active: boolean;
 }
 
+type BlockCategory = "all" | "media" | "sell" | "social" | "engage" | "general";
+
+const BLOCK_CATEGORIES: { id: Exclude<BlockCategory, "general">; label: string }[] = [
+  { id: "all", label: "Tous" },
+  { id: "media", label: "Médias" },
+  { id: "sell", label: "Vendre" },
+  { id: "social", label: "Social" },
+  { id: "engage", label: "Contact" },
+];
+
 const BLOCK_TYPES: {
   type: string;
   label: string;
+  shortLabel?: string;
+  category: Exclude<BlockCategory, "all">;
   Icon: LucideIcon;
   iconColor: string;
   iconBg: string;
   desc: string;
   preview: string;
   premium?: boolean;
+  businessOnly?: boolean;
 }[] = [
   {
     type: "heading",
     label: "Entête",
+    category: "general",
     Icon: Heading,
-    iconColor: "text-violet-500",
-    iconBg: "bg-violet-100 dark:bg-violet-500/20",
+    iconColor: "text-light-on-surface dark:text-dark-on-surface",
+    iconBg: "bg-light-surface-container-low dark:bg-dark-surface-container-low",
     desc: "Titre ou sous-titre de section",
     preview: "bg-purple-50 border-purple-200",
   },
   {
     type: "social_icons",
     label: "Icônes sociales",
-    Icon: Globe,
-    iconColor: "text-sky-500",
-    iconBg: "bg-sky-100 dark:bg-sky-500/20",
+    shortLabel: "Réseaux",
+    category: "social",
+    Icon: Share2,
+    iconColor: "text-light-primary",
+    iconBg: "bg-cobalt-soft",
     desc: "Facebook, Instagram, Twitter, TikTok...",
     preview: "bg-blue-50 border-blue-200",
   },
   {
     type: "video",
     label: "Vidéo",
+    category: "media",
     Icon: Clapperboard,
-    iconColor: "text-rose-500",
-    iconBg: "bg-rose-100 dark:bg-rose-500/20",
+    iconColor: "text-rose-accent",
+    iconBg: "bg-rose-soft",
     desc: "YouTube, Vimeo, TikTok, Twitch",
     preview: "bg-red-50 border-red-200",
   },
   {
     type: "music",
     label: "La musique",
+    shortLabel: "Musique",
+    category: "media",
     Icon: Music,
-    iconColor: "text-emerald-500",
-    iconBg: "bg-emerald-100 dark:bg-emerald-500/20",
+    iconColor: "text-success",
+    iconBg: "bg-success-soft",
     desc: "Spotify, Apple Music, SoundCloud",
     preview: "bg-green-50 border-green-200",
   },
   {
     type: "group",
     label: "Groupe de liens",
+    shortLabel: "Liens",
+    category: "social",
     Icon: Link2,
-    iconColor: "text-indigo-500",
-    iconBg: "bg-indigo-100 dark:bg-indigo-500/20",
+    iconColor: "text-light-primary",
+    iconBg: "bg-cobalt-soft",
     desc: "Grouper plusieurs liens",
     preview: "bg-indigo-50 border-indigo-200",
   },
   {
     type: "form",
     label: "Formulaire",
+    shortLabel: "Form",
+    category: "engage",
     Icon: ClipboardList,
-    iconColor: "text-amber-500",
-    iconBg: "bg-amber-100 dark:bg-amber-500/20",
+    iconColor: "text-on-amber-accent",
+    iconBg: "bg-amber-soft",
     desc: "Collecte nom, email, message",
     preview: "bg-orange-50 border-orange-200",
   },
   {
     type: "social_embed",
     label: "Publication sociale",
+    shortLabel: "Post",
+    category: "social",
     Icon: Instagram,
-    iconColor: "text-pink-500",
-    iconBg: "bg-pink-100 dark:bg-pink-500/20",
+    iconColor: "text-light-primary",
+    iconBg: "bg-cobalt-soft",
     desc: "Aperçu d'une publication Instagram, X, TikTok...",
     preview: "bg-pink-50 border-pink-200",
     premium: true,
@@ -190,63 +224,73 @@ const BLOCK_TYPES: {
   {
     type: "divider",
     label: "Diviseur",
+    category: "general",
     Icon: Minus,
-    iconColor: "text-gray-500",
-    iconBg: "bg-gray-100 dark:bg-gray-500/20",
+    iconColor: "text-light-on-surface dark:text-dark-on-surface",
+    iconBg: "bg-light-surface-container-low dark:bg-dark-surface-container-low",
     desc: "Ligne de séparation décorative",
     preview: "bg-gray-50 border-gray-200",
   },
   {
     type: "text",
     label: "Texte",
+    category: "general",
     Icon: Type,
-    iconColor: "text-yellow-500",
-    iconBg: "bg-yellow-100 dark:bg-yellow-500/20",
+    iconColor: "text-light-on-surface dark:text-dark-on-surface",
+    iconBg: "bg-light-surface-container-low dark:bg-dark-surface-container-low",
     desc: "Bloc de texte libre",
     preview: "bg-yellow-50 border-yellow-200",
   },
   {
     type: "podcast",
     label: "Podcast",
+    category: "media",
     Icon: Mic,
-    iconColor: "text-pink-500",
-    iconBg: "bg-pink-100 dark:bg-pink-500/20",
+    iconColor: "text-rose-accent",
+    iconBg: "bg-rose-soft",
     desc: "Intégrer un épisode de podcast",
     preview: "bg-pink-50 border-pink-200",
   },
   {
     type: "tiktok",
     label: "TikTok",
+    category: "social",
     Icon: Video,
-    iconColor: "text-gray-700 dark:text-gray-300",
-    iconBg: "bg-gray-200 dark:bg-gray-500/20",
+    iconColor: "text-light-on-surface dark:text-dark-on-surface",
+    iconBg: "bg-light-surface-container-low dark:bg-dark-surface-container-low",
     desc: "Intégrer ta page TikTok",
     preview: "bg-gray-900/5 border-gray-300",
   },
   {
     type: "instagram",
     label: "Instagram",
+    shortLabel: "Insta",
+    category: "social",
     Icon: Instagram,
-    iconColor: "text-fuchsia-500",
-    iconBg: "bg-fuchsia-100 dark:bg-fuchsia-500/20",
+    iconColor: "text-rose-accent",
+    iconBg: "bg-rose-soft",
     desc: "Grille de photos Instagram",
     preview: "bg-pink-50 border-pink-200",
   },
   {
     type: "youtube_sub",
     label: "YouTube abonné",
+    shortLabel: "YouTube",
+    category: "media",
     Icon: Youtube,
-    iconColor: "text-red-500",
-    iconBg: "bg-red-100 dark:bg-red-500/20",
+    iconColor: "text-rose-accent",
+    iconBg: "bg-rose-soft",
     desc: "Bouton d'abonnement YouTube",
     preview: "bg-red-50 border-red-200",
   },
   {
     type: "shop_item",
     label: "Article / Formation",
+    shortLabel: "Produit",
+    category: "sell",
     Icon: ShoppingBag,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-100 dark:bg-emerald-500/20",
+    iconColor: "text-on-amber-accent",
+    iconBg: "bg-amber-soft",
     desc: "Articles, packs de formation & fichiers lourds (Plan Business)",
     preview: "bg-emerald-50 border-emerald-200",
     premium: true,
@@ -255,45 +299,55 @@ const BLOCK_TYPES: {
   {
     type: "whatsapp_cta",
     label: "Bouton WhatsApp",
+    shortLabel: "WhatsApp",
+    category: "engage",
     Icon: MessageCircle,
-    iconColor: "text-emerald-500",
-    iconBg: "bg-emerald-100 dark:bg-emerald-500/20",
+    iconColor: "text-success",
+    iconBg: "bg-success-soft",
     desc: "Discussion directe WhatsApp avec message pré-rempli",
     preview: "bg-emerald-50 border-emerald-200",
   },
   {
     type: "tip_jar",
     label: "Pourboire Mobile Money",
+    shortLabel: "Pourboire",
+    category: "sell",
     Icon: Heart,
-    iconColor: "text-rose-500",
-    iconBg: "bg-rose-100 dark:bg-rose-500/20",
+    iconColor: "text-on-amber-accent",
+    iconBg: "bg-amber-soft",
     desc: "Reçois des dons et pourboires via Orange Money & MTN MoMo",
     preview: "bg-rose-50 border-rose-200",
   },
   {
     type: "countdown",
     label: "Compte à rebours",
+    shortLabel: "Promo",
+    category: "sell",
     Icon: Clock,
-    iconColor: "text-indigo-500",
-    iconBg: "bg-indigo-100 dark:bg-indigo-500/20",
+    iconColor: "text-light-primary",
+    iconBg: "bg-cobalt-soft",
     desc: "Chronomètre live pour lancement, promo ou événement",
     preview: "bg-indigo-50 border-indigo-200",
   },
   {
     type: "testimonials",
     label: "Avis & Témoignages",
+    shortLabel: "Avis",
+    category: "engage",
     Icon: Star,
-    iconColor: "text-amber-500",
-    iconBg: "bg-amber-100 dark:bg-amber-500/20",
+    iconColor: "text-on-amber-accent",
+    iconBg: "bg-amber-soft",
     desc: "Affiche les avis étoilés de tes clients et abonnés",
     preview: "bg-amber-50 border-amber-200",
   },
   {
     type: "faq",
     label: "FAQ Accordéon",
+    shortLabel: "FAQ",
+    category: "engage",
     Icon: HelpCircle,
-    iconColor: "text-cyan-500",
-    iconBg: "bg-cyan-100 dark:bg-cyan-500/20",
+    iconColor: "text-light-primary",
+    iconBg: "bg-cobalt-soft",
     desc: "Questions / réponses dépliables pour rassurer tes visiteurs",
     preview: "bg-cyan-50 border-cyan-200",
   },
@@ -360,18 +414,19 @@ function BlockEditor({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto p-4 pt-[env(safe-area-inset-top,1rem)]">
+    <div className="fixed inset-0 bg-obsidian/70 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center overflow-y-auto p-0 sm:p-4">
       <div
-        className="bg-card rounded-2xl w-full max-w-md shadow-2xl flex flex-col my-auto"
-        style={{ maxHeight: "calc(100vh - 2rem)" }}
+        className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-t-2xl sm:rounded-xl w-full max-w-md shadow-2xl flex flex-col my-0 sm:my-auto"
+        style={{ maxHeight: "calc(100vh - 1rem)" }}
       >
-        <div className="flex items-center justify-between p-5 border-b border-border">
-          <h3 className="font-dm font-bold text-base">
+        <div className="flex items-center justify-between p-5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+          <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
             {BLOCK_TYPES.find((b) => b.type === block.type)?.label || "Bloc"}
           </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-secondary transition-colors"
+            className="w-8 h-8 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-center hover:bg-light-surface-container transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1393,14 +1448,18 @@ function BlockEditor({
             </div>
           )}
         </div>
-        <div className="p-5 border-t border-border flex gap-3">
+        <div className="p-5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant flex gap-3">
           <Button
             onClick={() => onSave(form)}
-            className="flex-1 gradient-cta text-primary-foreground rounded-xl"
+            className="flex-1 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg"
           >
             <Check className="w-4 h-4 mr-2" /> Sauvegarder
           </Button>
-          <Button variant="ghost" onClick={onClose} className="rounded-xl">
+          <Button
+            variant="ghost"
+            onClick={onClose}
+            className="rounded-full font-label text-label-lg"
+          >
             Annuler
           </Button>
         </div>
@@ -1525,7 +1584,7 @@ function BlockPreview({ block }: { block: PageBlock }) {
     );
   }
   if (block.type === "shop_item") {
-    const clientPrice = c.price ? Math.round((c.price as number) * 1.07) : 0;
+    const clientPrice = c.price ? Math.round((c.price as number) * 1.03) : 0;
     return (
       <div className="flex items-center gap-3 py-1">
         {c.image_url ? (
@@ -1976,16 +2035,32 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
   );
 }
 
-export default function DashboardPage({ profile, onUpdate }: Props) {
+export default function DashboardPage({
+  profile,
+  onUpdate,
+  initialSection = "blocks",
+}: Props) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
+  const [activeSection, setActiveSection] = useState<"profile" | "blocks">(
+    initialSection,
+  );
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [downloadingMedia, setDownloadingMedia] = useState<
+    "avatar" | "cover" | null
+  >(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setActiveSection(initialSection);
+  }, [initialSection]);
+
   const [form, setForm] = useState({
     display_name: profile?.display_name || "",
     username: profile?.username || "",
@@ -2022,6 +2097,8 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
   const [blocks, setBlocks] = useState<PageBlock[]>([]);
   const [blocksLoading, setBlocksLoading] = useState(true);
   const [showBlockModal, setShowBlockModal] = useState(false);
+  const [blockSearch, setBlockSearch] = useState("");
+  const [blockCategory, setBlockCategory] = useState<Exclude<BlockCategory, "general">>("all");
   const [editingBlock, setEditingBlock] = useState<Partial<PageBlock> | null>(
     null,
   );
@@ -2030,6 +2107,15 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
   // Links state for live phone preview
   const [links, setLinks] = useState<any[]>([]);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
+
+  useEffect(() => {
+    if (searchParams.get("add") === "1") {
+      setShowBlockModal(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("add");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const profileUrl = profile?.username
     ? `${window.location.origin}/u/${profile.username}`
@@ -2110,16 +2196,15 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         username: form.username,
         bio: form.bio,
         website: form.website,
-        avatar_url: form.avatar_url,
-        cover_url: form.cover_url,
+        avatar_url: form.avatar_url || null,
+        cover_url: form.cover_url || null,
       };
       await onUpdate(updates as Partial<Profile>);
-      await supabase.from("profiles").update(updates).eq("id", profile.id);
-      toast({ title: "✅ Profil mis à jour et enregistré !" });
+      toast({ title: "Profil mis à jour et enregistré" });
     } catch (err: any) {
       toast({
-        title: "Erreur sauvegarde",
-        description: err?.message || "Impossible d'enregistrer",
+        title: "Erreur de sauvegarde",
+        description: err?.message || "Impossible d'enregistrer les modifications",
         variant: "destructive",
       });
     } finally {
@@ -2140,7 +2225,7 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
     if (file.size > 12 * 1024 * 1024) {
       toast({
         title: "Fichier trop volumineux",
-        description: "La taille maximale est de 12 Mo.",
+        description: "La taille maximale autorisée est de 12 Mo.",
         variant: "destructive",
       });
       e.target.value = "";
@@ -2170,15 +2255,12 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
           : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
       setForm((f) => ({ ...f, avatar_url: avatarUrl }));
       await onUpdate({ avatar_url: avatarUrl });
-      await supabase
-        .from("profiles")
-        .update({ avatar_url: avatarUrl })
-        .eq("id", profile.id);
-      toast({ title: "Photo de profil mise à jour avec succès !" });
+      toast({ title: "Photo de profil mise à jour" });
     } catch (err: any) {
       toast({
         title: "Erreur lors de l'importation",
-        description: err?.message || "Veuillez réessayer avec une autre image.",
+        description:
+          err?.message || "Veuillez réessayer avec une image JPG, PNG ou WebP.",
         variant: "destructive",
       });
     } finally {
@@ -2187,13 +2269,20 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
     }
   };
 
+  const handleRemoveAvatar = async () => {
+    if (!profile) return;
+    setForm((f) => ({ ...f, avatar_url: "" }));
+    await onUpdate({ avatar_url: null } as unknown as Partial<Profile>);
+    toast({ title: "Photo de profil retirée" });
+  };
+
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
     if (file.size > 15 * 1024 * 1024) {
       toast({
         title: "Fichier trop volumineux",
-        description: "La taille maximale est de 15 Mo.",
+        description: "La taille maximale autorisée est de 15 Mo.",
         variant: "destructive",
       });
       e.target.value = "";
@@ -2223,15 +2312,12 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
           : publicUrl + (publicUrl.includes("?") ? "" : `?t=${Date.now()}`);
       setForm((f) => ({ ...f, cover_url: coverUrl }));
       await onUpdate({ cover_url: coverUrl } as Partial<Profile>);
-      await supabase
-        .from("profiles")
-        .update({ cover_url: coverUrl })
-        .eq("id", profile.id);
-      toast({ title: "Photo de couverture mise à jour avec succès !" });
+      toast({ title: "Photo de couverture mise à jour" });
     } catch (err: any) {
       toast({
         title: "Erreur lors de l'importation",
-        description: err?.message || "Veuillez réessayer avec une autre image.",
+        description:
+          err?.message || "Veuillez réessayer avec une image JPG, PNG ou WebP.",
         variant: "destructive",
       });
     } finally {
@@ -2244,11 +2330,32 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
     if (!profile) return;
     setForm((f) => ({ ...f, cover_url: "" }));
     await onUpdate({ cover_url: null } as unknown as Partial<Profile>);
-    await supabase
-      .from("profiles")
-      .update({ cover_url: null })
-      .eq("id", profile.id);
     toast({ title: "Photo de couverture retirée" });
+  };
+
+  const handleDownloadMedia = async (type: "avatar" | "cover") => {
+    const url = type === "avatar" ? form.avatar_url : form.cover_url;
+    if (!url) return;
+    setDownloadingMedia(type);
+    const ok = await downloadMediaFile(
+      url,
+      `${form.username || "avylink"}-${type}.jpg`,
+    );
+    setDownloadingMedia(null);
+    if (ok) {
+      toast({
+        title:
+          type === "avatar"
+            ? "Photo de profil téléchargée"
+            : "Photo de couverture téléchargée",
+      });
+    } else {
+      toast({
+        title: "Téléchargement impossible",
+        description: "Ce fichier média ne peut pas être exporté directement.",
+        variant: "destructive",
+      });
+    }
   };
 
   const addBlock = (type: string) => {
@@ -2515,7 +2622,7 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
 
     // Optimistically remove from state immediately
     setBlocks((prev) => prev.filter((b) => b.id !== id));
-    toast({ title: "🗑️ Bloc supprimé" });
+    toast({ title: "Bloc supprimé" });
 
     try {
       await supabase.from("page_blocks").delete().eq("id", id);
@@ -2564,30 +2671,102 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
     );
   };
 
+  const filteredBlocksModal = BLOCK_TYPES.filter((bt) => {
+    const matchesCat = blockCategory === "all" || bt.category === blockCategory;
+    const q = blockSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      bt.label.toLowerCase().includes(q) ||
+      (bt.shortLabel && bt.shortLabel.toLowerCase().includes(q)) ||
+      bt.desc.toLowerCase().includes(q);
+    return matchesCat && matchesSearch;
+  });
+
   return (
-    <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-6">
+    <div className="p-4 md:p-6 lg:p-8 max-w-6xl mx-auto space-y-5">
+      <StudioTabs />
+
+      {/* Section Switcher + Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant">
+        <div>
+          <h1 className="font-display text-display-lg-mobile lg:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            {activeSection === "profile"
+              ? "Paramètres du profil"
+              : "Blocs & Contenu de la page"}
+          </h1>
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+            {activeSection === "profile"
+              ? "Gérez votre photo de profil, bannière, biographie, badge et visibilité."
+              : "Organisez les sections, liens et modules affichés sur votre portfolio public."}
+          </p>
+        </div>
+
+        <div className="inline-flex p-1 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/70 dark:border-dark-outline-variant shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("profile");
+              navigate("/dashboard/profil", { replace: true });
+            }}
+            className={`px-3.5 py-1.5 rounded-md font-label text-label-sm inline-flex items-center gap-1.5 transition-colors ${
+              activeSection === "profile"
+                ? "bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface shadow-xs"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>Paramètres du profil</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection("blocks");
+              navigate("/dashboard/page", { replace: true });
+            }}
+            className={`px-3.5 py-1.5 rounded-md font-label text-label-sm inline-flex items-center gap-1.5 transition-colors ${
+              activeSection === "blocks"
+                ? "bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface shadow-xs"
+                : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Blocs ({blocks.length})</span>
+          </button>
+        </div>
+      </div>
+
       {/* PWA in-app installation banner */}
       <PWAInstallButton variant="banner" />
 
       {/* Mobile view toggle (Édition vs Aperçu en direct) */}
-      <div className="flex md:hidden items-center p-1 bg-secondary/70 rounded-2xl border border-border/60 shadow-xs">
+      <div className="flex lg:hidden items-center p-1 bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant">
         <button
+          type="button"
           onClick={() => setMobileTab("editor")}
-          className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-2 rounded-md font-label text-label-sm transition-colors flex items-center justify-center gap-1.5 ${
             mobileTab === "editor"
-              ? "bg-card text-foreground shadow-xs border border-border/40"
-              : "text-muted-foreground hover:text-foreground"
+              ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+              : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
           }`}
         >
-          <Layers className="w-4 h-4 text-primary" />
-          <span>Édition ({blocks.length} blocs)</span>
+          {activeSection === "profile" ? (
+            <User className="w-4 h-4" />
+          ) : (
+            <Layers className="w-4 h-4" />
+          )}
+          <span>
+            {activeSection === "profile"
+              ? "Éditer le profil"
+              : `Blocs (${blocks.length})`}
+          </span>
         </button>
         <button
+          type="button"
           onClick={() => setMobileTab("preview")}
-          className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 py-2 rounded-md font-label text-label-sm transition-colors flex items-center justify-center gap-1.5 ${
             mobileTab === "preview"
-              ? "gradient-cta text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground"
+              ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+              : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
           }`}
         >
           <Smartphone className="w-4 h-4" />
@@ -2595,92 +2774,101 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         </button>
       </div>
 
-      <div className={mobileTab === "preview" ? "hidden md:block space-y-6" : "space-y-6"}>
-        {/* Quick actions */}
-      <div className="flex gap-3">
-        <button
-          onClick={() => navigate("/dashboard/liens")}
-          className="flex-1 flex items-center gap-3 p-3.5 rounded-2xl border border-border/50 bg-card hover:border-primary/30 hover:shadow-md transition-all group"
-        >
-          <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Link2 className="w-5 h-5 text-blue-500" />
-          </div>
-          <div className="flex-1 text-left">
-            <p className="text-sm font-semibold text-foreground">
-              Ajouter un lien
-            </p>
-          </div>
-          <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
-        </button>
-        <button
-          onClick={() => navigate("/dashboard/apparence")}
-          className="flex-1 flex items-center gap-3 p-3.5 rounded-2xl border border-border/50 bg-card hover:border-primary/30 hover:shadow-md transition-all group"
-        >
-          <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <Palette className="w-5 h-5 text-purple-500" />
-          </div>
-          <div className="flex-1 text-left">
-            <p className="text-sm font-semibold text-foreground">Apparence</p>
-          </div>
-          <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
-        </button>
-      </div>
-      {/* Block type modal */}
+      {/* Block type Bottom-Sheet / Modal */}
       {showBlockModal && (
         <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center overflow-y-auto p-4 animate-fade-in"
+          className="fixed inset-0 bg-obsidian/70 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center overflow-y-auto p-0 sm:p-4"
           onClick={() => setShowBlockModal(false)}
         >
           <div
-            className="bg-card rounded-2xl w-full max-w-md shadow-2xl flex flex-col my-auto animate-scale-in"
-            style={{ maxHeight: "calc(100vh - 2rem)" }}
+            className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-t-2xl sm:rounded-xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-5 border-b border-border flex-shrink-0">
-              <h3 className="font-dm font-bold text-lg">Ajouter un bloc</h3>
+            {/* Mobile Drag Handle */}
+            <div className="w-10 h-1 rounded-full bg-light-outline-variant dark:bg-dark-outline-variant mx-auto mt-3 sm:hidden" />
+
+            {/* Sheet Header */}
+            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant shrink-0">
+              <h3 className="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
+                Ajouter un bloc
+              </h3>
               <button
+                type="button"
                 onClick={() => setShowBlockModal(false)}
-                className="p-1.5 rounded-lg hover:bg-secondary transition-colors"
+                aria-label="Fermer"
+                className="w-9 h-9 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center hover:bg-light-surface-container-low transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto flex-1">
-              {BLOCK_TYPES.map((bt, i) => (
+
+            <div className="px-5 pt-4 pb-2 space-y-3 shrink-0">
+              {/* Search input */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={blockSearch}
+                  onChange={(e) => setBlockSearch(e.target.value)}
+                  placeholder="Rechercher parmi 19 blocs"
+                  className="w-full rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 dark:border-dark-outline-variant pl-10 pr-4 py-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary"
+                />
+              </div>
+
+              {/* Category Filters */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                {BLOCK_CATEGORIES.map((cat) => {
+                  const active = blockCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setBlockCategory(cat.id)}
+                      className={`px-3.5 py-1.5 rounded-md font-label text-label-sm shrink-0 transition-colors ${
+                        active
+                          ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                          : "bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-primary"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Block Grid */}
+            <div className="px-5 pb-6 pt-2 grid grid-cols-3 sm:grid-cols-4 gap-2.5 overflow-y-auto flex-1">
+              {filteredBlocksModal.map((bt) => (
                 <button
                   key={bt.type}
+                  type="button"
                   onClick={() => addBlock(bt.type)}
-                  className="flex flex-col items-center gap-2 p-4 rounded-2xl border border-border/60 bg-background hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 text-center group opacity-0 animate-fade-in relative"
-                  style={{
-                    animationDelay: `${i * 40}ms`,
-                    animationFillMode: "forwards",
-                  }}
+                  title={bt.desc}
+                  className="relative p-2.5 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant/70 dark:border-dark-outline-variant flex flex-col items-center justify-center gap-1.5 hover:border-light-primary dark:hover:border-dark-primary transition-colors text-center group"
                 >
-                  {(bt as any).businessOnly ? (
-                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-gradient-to-r from-purple-500 to-indigo-600 text-white shadow-xs">
-                      💼 Business
+                  {bt.businessOnly ? (
+                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant">
+                      Biz
                     </span>
                   ) : bt.premium ? (
-                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-bold bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950">
-                      👑
+                    <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-cobalt-soft text-light-primary">
+                      Pro
                     </span>
                   ) : null}
-                  <div
-                    className={`w-11 h-11 rounded-2xl flex items-center justify-center ${bt.iconBg} group-hover:shadow-md group-hover:scale-110 transition-all duration-200`}
-                  >
-                    <bt.Icon
-                      className={`w-5 h-5 ${bt.iconColor}`}
-                      strokeWidth={1.8}
-                    />
+                  <div className="w-10 h-10 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center border border-light-outline-variant/50 group-hover:border-light-primary/40 transition-colors">
+                    <bt.Icon className="w-4.5 h-4.5 text-light-on-surface dark:text-dark-on-surface" strokeWidth={1.75} />
                   </div>
-                  <span className="text-[11px] font-semibold text-foreground leading-tight">
-                    {bt.label}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground leading-snug line-clamp-2">
-                    {bt.desc}
+                  <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface leading-tight line-clamp-1">
+                    {bt.shortLabel || bt.label}
                   </span>
                 </button>
               ))}
+              {filteredBlocksModal.length === 0 && (
+                <p className="col-span-full text-center py-8 font-body text-body-sm text-light-on-surface-variant">
+                  Aucun bloc ne correspond à « {blockSearch} ».
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -2695,708 +2883,813 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
         />
       )}
 
-      {/* Profile URL */}
-      {profileUrl && (
-        <div className="glass-blue rounded-2xl p-4 flex flex-wrap items-center gap-2 sm:gap-3">
-          <Globe className="w-4 h-4 text-primary flex-shrink-0" />
-          <a
-            href={profileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-foreground hover:text-primary transition-colors flex-1 truncate min-w-[140px]"
-            title="Ouvrir mon portfolio public"
-          >
-            {profileUrl}
-          </a>
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-primary gap-1 flex-shrink-0 h-8 px-2.5"
-              onClick={copyUrl}
-            >
-              {copied ? (
-                <Check className="w-4 h-4" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-              <span className="hidden xs:inline">{copied ? "Copié !" : "Copier"}</span>
-            </Button>
-            <a
-              href={profileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl gradient-cta text-primary-foreground text-xs font-bold shadow-xs hover:opacity-95 transition-opacity"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Ouvrir</span>
-            </a>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-xl gap-1.5 h-8 text-xs font-bold border-primary/30 text-primary flex-shrink-0"
-              onClick={() => setShowQRModal(true)}
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">QR & Carte</span>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Cover photo + Avatar section */}
-      <div className="bg-card rounded-2xl border border-border/50 shadow-card overflow-hidden">
-        {/* Cover photo */}
+      {/* 12-Column Responsive Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 Columns: Editor */}
         <div
-          onClick={() => !uploadingCover && coverInputRef.current?.click()}
-          className="relative h-40 sm:h-44 bg-gradient-to-br from-primary/20 via-primary/10 to-secondary/30 group cursor-pointer overflow-hidden"
+          className={`lg:col-span-7 space-y-5 min-w-0 ${
+            mobileTab === "preview" ? "hidden lg:block" : "block"
+          }`}
         >
-          {form.cover_url ? (
-            <img
-              src={form.cover_url}
-              alt="Couverture"
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
-              <div className="w-10 h-10 rounded-2xl bg-background/70 backdrop-blur-xs border border-border/50 flex items-center justify-center shadow-xs">
-                <ImageIcon className="w-5 h-5 text-primary" />
-              </div>
-              <p className="text-xs font-medium">
-                Ajouter une bannière de couverture
-              </p>
-            </div>
-          )}
-
-          {/* Always-visible modern action bar on mobile + desktop */}
-          <div
-            className="absolute bottom-3 right-3 flex items-center gap-2 z-10"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {form.cover_url && (
-              <button
-                type="button"
-                onClick={handleRemoveCover}
-                className="inline-flex items-center gap-1 bg-black/65 hover:bg-black/80 text-white backdrop-blur-md px-2.5 py-1.5 rounded-xl text-xs font-semibold shadow-md transition-all active:scale-95"
-                title="Retirer la couverture"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Retirer</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => coverInputRef.current?.click()}
-              disabled={uploadingCover}
-              className="inline-flex items-center gap-1.5 bg-card/95 hover:bg-card text-foreground backdrop-blur-md px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-md border border-border/50 transition-all active:scale-95"
-            >
-              {uploadingCover ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
-              ) : (
-                <Camera className="w-3.5 h-3.5 text-primary" />
-              )}
-              <span>
-                {uploadingCover
-                  ? "Importation..."
-                  : form.cover_url
-                    ? "Changer la couverture"
-                    : "Importer une couverture"}
-              </span>
-            </button>
-          </div>
-          <input
-            ref={coverInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleCoverUpload}
-          />
-        </div>
-
-        {/* Avatar */}
-        <div className="px-5 sm:px-6 pb-5">
-          <div className="flex flex-wrap items-end justify-between gap-4 -mt-10 mb-3 relative z-10">
-            <div className="flex items-end gap-3.5">
-              <div
-                onClick={() => !uploading && fileInputRef.current?.click()}
-                className="relative flex-shrink-0 cursor-pointer group"
-              >
-                {form.avatar_url ? (
-                  <img
-                    src={form.avatar_url}
-                    alt="Avatar"
-                    className="w-20 h-20 rounded-full object-cover shadow-blue border-4 border-card bg-card"
-                  />
-                ) : (
-                  <div className="w-20 h-20 rounded-full gradient-primary flex items-center justify-center text-primary-foreground text-2xl font-bold shadow-blue border-4 border-card">
-                    {(form.display_name || form.username || "U")[0].toUpperCase()}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    fileInputRef.current?.click();
-                  }}
-                  disabled={uploading}
-                  className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full gradient-cta text-primary-foreground flex items-center justify-center shadow-md border-2 border-card hover:scale-105 active:scale-95 transition-transform"
-                  title="Changer la photo de profil"
-                >
-                  {uploading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleAvatarUpload}
-                />
-              </div>
-              <div className="pb-1">
-                <p className="font-dm font-bold text-base text-foreground leading-tight">
-                  {form.display_name || "Ton nom"}
-                </p>
-                {form.username && (
-                  <p className="text-xs text-muted-foreground font-medium">
-                    @{form.username}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/25 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-bold transition-all active:scale-95"
-            >
-              {uploading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5" />
-              )}
-              <span>{uploading ? "Import..." : "Photo de profil"}</span>
-            </button>
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            Optimisation HD automatique (JPG, PNG, WebP) — chargement ultra-rapide sur mobile.
-          </p>
-        </div>
-      </div>
-
-      {/* Form */}
-      <div className="bg-card rounded-2xl border border-border/50 shadow-card p-6 space-y-4">
-        <h3 className="font-dm font-bold text-base text-foreground">
-          Informations du profil
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-sm font-medium text-foreground mb-1 block">
-              Nom affiché
-            </label>
-            <Input
-              value={form.display_name}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, display_name: e.target.value }))
-              }
-              placeholder="Kofi Asante"
-              className="rounded-xl"
-            />
-          </div>
-          <div>
-            <label className="text-sm font-medium text-foreground mb-1 block">
-              Nom d'utilisateur{" "}
-              <span className="text-muted-foreground">(URL)</span>
-            </label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                @
-              </span>
-              <Input
-                value={form.username}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    username: e.target.value
-                      .toLowerCase()
-                      .replace(/[^a-z0-9_]/g, ""),
-                  }))
-                }
-                placeholder="kofi"
-                className="pl-8 rounded-xl"
-              />
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              avylink.app/u/{form.username || "..."}
-            </p>
-          </div>
-        </div>
-        <div>
-          <label className="text-sm font-medium text-foreground mb-1 block">
-            Bio
-          </label>
-          <textarea
-            value={form.bio}
-            onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
-            placeholder="Parle de toi en quelques mots..."
-            rows={3}
-            maxLength={160}
-            className="w-full px-4 py-3 rounded-xl border border-border bg-background text-sm text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-          />
-          <p className="text-xs text-muted-foreground text-right">
-            {form.bio.length}/160
-          </p>
-        </div>
-        <div>
-          <label className="text-sm font-medium text-foreground mb-1 block">
-            Site web
-          </label>
-          <Input
-            value={form.website}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, website: e.target.value }))
-            }
-            placeholder="https://tonsite.com"
-            type="url"
-            className="rounded-xl"
-          />
-        </div>
-        <Button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full gradient-cta text-primary-foreground rounded-xl font-semibold shadow-blue"
-        >
-          {saving ? (
-            <Loader2 className="w-4 h-4 animate-spin mr-2" />
-          ) : (
-            <Save className="w-4 h-4 mr-2" />
-          )}
-          {saving ? "Sauvegarde..." : "Sauvegarder les modifications"}
-        </Button>
-      </div>
-
-      {/* Content Blocks */}
-      <div className="bg-card rounded-2xl border border-border/50 shadow-card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-              <Layers className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h3 className="font-dm font-bold text-base text-foreground leading-tight">
-                Blocs de contenu
-              </h3>
-              <p className="text-[11px] text-muted-foreground">
-                {blocks.length} bloc{blocks.length > 1 ? "s" : ""} configuré{blocks.length > 1 ? "s" : ""}
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => setShowBlockModal(true)}
-            className="gradient-cta text-primary-foreground rounded-xl gap-1.5 font-bold shadow-xs"
-          >
-            <Plus className="w-4 h-4" /> Ajouter un bloc
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground mb-4">
-          Enrichis ton portfolio avec des blocs interactifs : vidéos, musique,
-          articles, formulaires, WhatsApp, avis clients...
-        </p>
-
-        {blocksLoading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="w-5 h-5 animate-spin text-primary" />
-          </div>
-        ) : blocks.length === 0 ? (
-          <div className="text-center py-10 border-2 border-dashed border-border/70 rounded-2xl bg-secondary/20">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-3">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <p className="font-semibold text-foreground text-sm">
-              Aucun bloc pour l'instant
-            </p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-              Clique sur « Ajouter un bloc » pour personnaliser ta page avec du contenu riche.
-            </p>
-            <Button
-              size="sm"
-              onClick={() => setShowBlockModal(true)}
-              className="mt-4 gradient-cta text-primary-foreground rounded-xl gap-1.5 font-bold"
-            >
-              <Plus className="w-4 h-4" /> Ajouter mon premier bloc
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {blocks.map((block, idx) => {
-              const def = BLOCK_TYPES.find((b) => b.type === block.type);
-              const c = (block.content || {}) as Record<string, unknown>;
-              const blockDisplayTitle =
-                block.title ||
-                (c.text as string) ||
-                (c.name as string) ||
-                (c.button_text as string) ||
-                def?.label ||
-                "Bloc";
-              return (
-                <div
-                  key={block.id}
-                  onClick={() => setEditingBlock(block)}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer hover:border-primary/40 hover:shadow-xs ${
-                    block.is_active
-                      ? "bg-secondary/30 border-border/60"
-                      : "bg-muted/20 border-border/30 opacity-60"
-                  }`}
-                >
-                  <GripVertical className="w-4 h-4 text-muted-foreground/40 flex-shrink-0" />
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${def?.iconBg || "bg-card border border-border"}`}
-                  >
-                    <BlockPreviewIcon type={block.type} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-foreground truncate">
-                      {blockDisplayTitle}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground truncate">
-                      {def?.label}
-                    </p>
-                  </div>
-                  <div
-                    className="flex items-center gap-1 flex-shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => moveBlock(block.id, "up")}
-                      disabled={idx === 0}
-                      className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground disabled:opacity-30 transition-colors"
-                      title="Monter"
-                    >
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveBlock(block.id, "down")}
-                      disabled={idx === blocks.length - 1}
-                      className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground disabled:opacity-30 transition-colors"
-                      title="Descendre"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleBlock(block)}
-                      className={`relative rounded-full transition-colors mx-0.5 ${block.is_active ? "bg-primary" : "bg-muted"}`}
-                      style={{ width: 30, height: 17 }}
-                      title={block.is_active ? "Désactiver" : "Activer"}
-                    >
-                      <span
-                        className="absolute top-0.5 w-3.5 h-3.5 bg-white rounded-full shadow transition-all"
-                        style={{ left: block.is_active ? 14 : 2 }}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingBlock(block)}
-                      className="p-1.5 rounded-lg hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
-                      title="Modifier"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteBlock(block.id)}
-                      disabled={deletingBlockId === block.id}
-                      className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      title="Supprimer"
-                    >
-                      {deletingBlockId === block.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Badge Vérifié */}
-      <div className="bg-card rounded-2xl border border-border/50 shadow-card p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <BadgeCheck className="w-4 h-4 text-primary" />
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Badge Vérifié
-          </h3>
-          {profile?.plan === "free" && (
-            <span className="ml-auto px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 flex items-center gap-1">
-              <Lock className="w-3 h-3" /> Premium
-            </span>
-          )}
-        </div>
-        {profile?.plan !== "free" ? (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Affiche un badge certifié à côté de ton nom sur ta page publique.
-            </p>
-            <div className="flex items-center justify-between py-2">
-              <div className="flex items-center gap-3">
-                <VerifiedBadge
-                  style={(profile as any)?.verified_badge_style}
-                  size="lg"
-                />
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Activer le badge vérifié
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {profile?.is_verified
-                      ? "Visible sur votre profil"
-                      : "Masqué"}
-                  </p>
-                </div>
-              </div>
-              <motion.button
-                whileTap={{ scale: 0.9 }}
-                onClick={async () => {
-                  const newVal = !profile?.is_verified;
-                  await onUpdate({ is_verified: newVal } as any);
-                  if (profile) {
-                    await supabase
-                      .from("profiles")
-                      .update({ is_verified: newVal } as never)
-                      .eq("id", profile.id);
-                  }
-                  toast({ title: newVal ? "✅ Badge vérifié activé !" : "Badge vérifié masqué" });
-                }}
-                className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${profile?.is_verified ? "bg-primary" : "bg-muted"}`}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                  className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-md ${profile?.is_verified ? "left-6" : "left-1"}`}
-                />
-              </motion.button>
-            </div>
-            {profile?.is_verified && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Choisis ton style de badge
-                </p>
-                <div className="grid grid-cols-5 gap-2">
-                  {BADGE_STYLES.map((badge) => (
-                    <motion.button
-                      key={badge.id}
-                      whileHover={{ scale: 1.08 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={async () => {
-                        await onUpdate({ verified_badge_style: badge.id } as any);
-                        if (profile) {
-                          await supabase
-                            .from("profiles")
-                            .update({ verified_badge_style: badge.id } as never)
-                            .eq("id", profile.id);
-                        }
-                        toast({ title: `Style de badge "${badge.label}" activé !` });
-                      }}
-                      className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all ${
-                        (profile as any)?.verified_badge_style === badge.id ||
-                        (!(profile as any)?.verified_badge_style &&
-                          badge.id === "star")
-                          ? "border-primary bg-primary/10 shadow-sm"
-                          : "border-border/50 hover:border-primary/30 bg-card/50"
-                      }`}
-                    >
-                      <img
-                        src={badge.src}
-                        alt={badge.label}
-                        className="w-8 h-8 object-contain"
-                      />
-                      <span className="text-[10px] font-medium text-foreground">
-                        {badge.label}
-                      </span>
-                    </motion.button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Le badge vérifié est réservé aux utilisateurs Premium.
-            </p>
-            <div className="flex items-center gap-3 p-3 rounded-xl border border-border/50 bg-muted/20 opacity-60">
-              <BadgeCheck
-                className="w-6 h-6 text-muted-foreground"
-                strokeWidth={2.5}
-              />
-              <p className="text-sm text-muted-foreground">
-                Badge vérifié — disponible avec le Plan Premium
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Masquer le pied de page AvyLink */}
-      <div className="bg-card rounded-2xl border border-border/50 shadow-card p-5">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <EyeOff className="w-4 h-4 text-primary" />
-          </div>
-          <h3 className="font-dm font-bold text-base text-foreground">
-            Pied de page AvyLink
-          </h3>
-          {profile?.plan === "free" && (
-            <span className="ml-auto px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 flex items-center gap-1">
-              <Lock className="w-3 h-3" /> Payant
-            </span>
-          )}
-        </div>
-        {profile?.plan !== "free" ? (
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Masquer "Créé avec AvyLink"
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Supprime le branding AvyLink en bas de ta page publique
-              </p>
-            </div>
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              onClick={async () => {
-                const newVal = !(profile as any)?.hide_branding;
-                await onUpdate({ hide_branding: newVal } as any);
-                if (profile) {
-                  await supabase
-                    .from("profiles")
-                    .update({ hide_branding: newVal } as never)
-                    .eq("id", profile.id);
-                }
-              }}
-              className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 ${(profile as any)?.hide_branding ? "bg-primary" : "bg-muted"}`}
-            >
-              <motion.span
-                layout
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-md ${(profile as any)?.hide_branding ? "left-6" : "left-1"}`}
-              />
-            </motion.button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Passe à un plan payant pour masquer le branding AvyLink sur ta page
-            publique.
-          </p>
-        )}
-      </div>
-      </div>
-
-      {/* 📱 Live Preview (Aperçu en direct haute fidélité) */}
-      <div className={`bg-card rounded-2xl border border-border/50 shadow-card p-5 space-y-4 ${mobileTab === "editor" ? "hidden md:block" : "block"}`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-dm font-bold text-base text-foreground flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-primary" /> Aperçu en direct
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Visualisation en temps réel de ton portfolio tel qu'il apparaît aux visiteurs.
-            </p>
-          </div>
+          {/* Profile URL */}
           {profileUrl && (
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={copyUrl}
-                className="text-xs font-semibold rounded-xl gap-1.5 h-8"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? "Copié !" : "Partager"}
-              </Button>
+            <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 flex flex-wrap items-center gap-2 sm:gap-3">
+              <Globe className="w-4 h-4 text-light-primary dark:text-dark-primary flex-shrink-0" />
               <a
                 href={profileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl gradient-cta text-primary-foreground text-xs font-semibold shadow-sm hover:opacity-95 transition-opacity h-8"
+                className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface hover:text-light-primary transition-colors flex-1 truncate min-w-[140px]"
+                title="Ouvrir mon portfolio public"
               >
-                Ouvrir ma page <ExternalLink className="w-3.5 h-3.5" />
+                {profileUrl}
               </a>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={copyUrl}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:border-light-primary border border-transparent transition-colors"
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-success" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden xs:inline">
+                    {copied ? "Copié" : "Copier"}
+                  </span>
+                </button>
+                <a
+                  href={profileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-sm transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Ouvrir</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowQRModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:border-light-primary transition-colors"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">QR</span>
+                </button>
+              </div>
             </div>
+          )}
+
+          {activeSection === "profile" && (
+            <>
+              {/* Cover photo + Avatar Identity card */}
+              <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden">
+                {/* Cover photo */}
+                <div
+                  onClick={() => !uploadingCover && coverInputRef.current?.click()}
+                  className="relative h-36 sm:h-44 bg-obsidian/10 dark:bg-dark-surface-container-low group cursor-pointer overflow-hidden"
+                >
+                  {form.cover_url ? (
+                    <img
+                      src={form.cover_url}
+                      alt="Couverture"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <div className="w-10 h-10 rounded-lg bg-light-surface-container-lowest/90 dark:bg-dark-surface-container flex items-center justify-center border border-light-outline-variant/60">
+                        <ImageIcon className="w-5 h-5 text-light-primary dark:text-dark-primary" />
+                      </div>
+                      <p className="font-label text-label-sm">
+                        Importer une bannière de couverture
+                      </p>
+                    </div>
+                  )}
+
+                  <div
+                    className="absolute bottom-3 right-3 flex flex-wrap items-center justify-end gap-1.5 z-10"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {form.cover_url && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadMedia("cover")}
+                          disabled={downloadingMedia === "cover"}
+                          className="inline-flex items-center gap-1 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-2.5 py-1.5 rounded-lg font-label text-label-sm border border-light-outline-variant/70 hover:border-light-primary transition-colors"
+                          title="Télécharger la photo de couverture"
+                        >
+                          {downloadingMedia === "cover" ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                          <span className="hidden sm:inline">Télécharger</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemoveCover}
+                          className="inline-flex items-center gap-1 bg-obsidian/85 hover:bg-obsidian text-on-obsidian px-2.5 py-1.5 rounded-lg font-label text-label-sm transition-colors"
+                          title="Retirer la couverture"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Retirer</span>
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => coverInputRef.current?.click()}
+                      disabled={uploadingCover}
+                      className="inline-flex items-center gap-1.5 bg-light-surface-container-lowest/95 dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface px-3 py-1.5 rounded-lg font-label text-label-sm border border-light-outline-variant/70 shadow-sm hover:border-light-primary transition-colors"
+                    >
+                      {uploadingCover ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-light-primary" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+                      )}
+                      <span>
+                        {uploadingCover
+                          ? "Import..."
+                          : form.cover_url
+                            ? "Changer"
+                            : "Importer couverture"}
+                      </span>
+                    </button>
+                  </div>
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleCoverUpload}
+                  />
+                </div>
+
+                {/* Avatar + Actions */}
+                <div className="px-5 pb-5">
+                  <div className="flex flex-wrap items-end justify-between gap-4 -mt-9 mb-3 relative z-10">
+                    <div className="flex items-end gap-3.5">
+                      <div
+                        onClick={() => !uploading && fileInputRef.current?.click()}
+                        className="relative flex-shrink-0 cursor-pointer group"
+                      >
+                        {form.avatar_url ? (
+                          <img
+                            src={form.avatar_url}
+                            alt="Avatar"
+                            className="w-20 h-20 rounded-full object-cover border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest bg-light-surface-container-low shadow-sm"
+                          />
+                        ) : (
+                          <div className="w-20 h-20 rounded-full bg-obsidian text-on-obsidian flex items-center justify-center text-2xl font-display border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest shadow-sm">
+                            {(form.display_name || form.username || "U")[0].toUpperCase()}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            fileInputRef.current?.click();
+                          }}
+                          disabled={uploading}
+                          className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shadow-sm border-2 border-light-surface-container-lowest hover:bg-light-primary-container transition-colors"
+                          title="Changer la photo de profil"
+                        >
+                          {uploading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Camera className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleAvatarUpload}
+                        />
+                      </div>
+                      <div className="pb-1">
+                        <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight">
+                          {form.display_name || "Votre nom"}
+                        </p>
+                        {form.username && (
+                          <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            @{form.username}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploading}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:border-light-primary transition-colors"
+                      >
+                        {uploading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{uploading ? "Import..." : "Photo de profil"}</span>
+                      </button>
+
+                      {form.avatar_url && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadMedia("avatar")}
+                            disabled={downloadingMedia === "avatar"}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-sm hover:border-light-primary transition-colors"
+                            title="Télécharger la photo de profil"
+                          >
+                            {downloadingMedia === "avatar" ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Download className="w-3.5 h-3.5" />
+                            )}
+                            <span className="hidden sm:inline">Télécharger</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRemoveAvatar}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant hover:text-rose-accent hover:border-rose-accent/50 font-label text-label-sm transition-colors"
+                            title="Retirer la photo de profil"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Compression HD automatique (JPG, PNG, WebP) — importation instantanée et téléchargement direct à tout moment.
+                  </p>
+                </div>
+              </div>
+
+              {/* Profile Info Form */}
+              <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                    Informations du profil
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/dashboard/apparence")}
+                    className="font-label text-label-sm text-light-primary hover:underline"
+                  >
+                    Personnaliser le design
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface mb-1.5 block">
+                      Nom affiché
+                    </label>
+                    <Input
+                      value={form.display_name}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, display_name: e.target.value }))
+                      }
+                      placeholder="Amina Diallo"
+                      className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant/60 dark:border-dark-outline-variant"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface mb-1.5 block">
+                      Nom d'utilisateur <span className="text-light-on-surface-variant">(URL)</span>
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-light-on-surface-variant">
+                        @
+                      </span>
+                      <Input
+                        value={form.username}
+                        onChange={(e) =>
+                          setForm((f) => ({
+                            ...f,
+                            username: e.target.value
+                              .toLowerCase()
+                              .replace(/[^a-z0-9_]/g, ""),
+                          }))
+                        }
+                        placeholder="amina"
+                        className="pl-8 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant/60 dark:border-dark-outline-variant"
+                      />
+                    </div>
+                    <p className="font-mono text-mono-sm text-light-on-surface-variant mt-1">
+                      avylink.app/u/{form.username || "..."}
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <label className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface mb-1.5 block">
+                    Biographie
+                  </label>
+                  <textarea
+                    value={form.bio}
+                    onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
+                    placeholder="Présentez votre activité en quelques mots..."
+                    rows={3}
+                    maxLength={160}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-sm text-light-on-surface dark:text-dark-on-surface resize-none focus:outline-none focus:border-light-primary transition-colors"
+                  />
+                  <p className="font-mono text-mono-sm text-light-on-surface-variant text-right tabular-nums">
+                    {form.bio.length}/160
+                  </p>
+                </div>
+                <div>
+                  <label className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface mb-1.5 block">
+                    Site web principal
+                  </label>
+                  <Input
+                    value={form.website}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, website: e.target.value }))
+                    }
+                    placeholder="https://votresite.com"
+                    type="url"
+                    className="rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border-light-outline-variant/60 dark:border-dark-outline-variant"
+                  />
+                </div>
+                <Button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="w-full rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg h-11"
+                >
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  ) : (
+                    <Save className="w-4 h-4 mr-2" />
+                  )}
+                  {saving ? "Sauvegarde..." : "Enregistrer le profil"}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {activeSection === "blocks" && (
+            <>
+              {/* Quick Profile Shortcut + Quick Block Types Bar */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigate("/dashboard/liens")}
+                  className="p-3 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center gap-2 font-label text-label-sm hover:border-light-primary transition-colors"
+                >
+                  <Link2 className="w-4 h-4 text-light-primary shrink-0" />
+                  <span>+ Lien</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("shop_item")}
+                  className="p-3 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center gap-2 font-label text-label-sm hover:border-light-primary transition-colors"
+                >
+                  <ShoppingBag className="w-4 h-4 text-light-primary shrink-0" />
+                  <span>+ Produit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("video")}
+                  className="p-3 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center gap-2 font-label text-label-sm hover:border-light-primary transition-colors"
+                >
+                  <Clapperboard className="w-4 h-4 text-light-primary shrink-0" />
+                  <span>+ Vidéo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addBlock("form")}
+                  className="p-3 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center gap-2 font-label text-label-sm hover:border-light-primary transition-colors"
+                >
+                  <ClipboardList className="w-4 h-4 text-light-primary shrink-0" />
+                  <span>+ Formulaire</span>
+                </button>
+              </div>
+
+              {/* Dashed Add Block CTA */}
+              <button
+                type="button"
+                onClick={() => setShowBlockModal(true)}
+                className="w-full py-3.5 px-4 rounded-xl border border-dashed border-light-primary/60 bg-cobalt-soft/30 dark:bg-dark-primary/10 text-light-primary dark:text-dark-primary font-label text-label-lg inline-flex items-center justify-center gap-2 hover:bg-cobalt-soft/50 transition-colors"
+              >
+                <Plus className="w-5 h-5" />
+                <span>Ajouter un bloc ({BLOCK_TYPES.length} disponibles)</span>
+              </button>
+
+              {/* Active Blocks Stack */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
+                    Blocs · {blocks.filter((b) => b.is_active).length} actifs / {blocks.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowBlockModal(true)}
+                    className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    + Nouveau bloc
+                  </button>
+                </div>
+
+                {blocksLoading ? (
+                  <div className="flex justify-center py-8">
+                    <Loader2 className="w-5 h-5 animate-spin text-light-primary dark:text-dark-primary" />
+                  </div>
+                ) : blocks.length === 0 ? (
+                  <div className="text-center py-10 border border-dashed border-light-outline-variant dark:border-dark-outline-variant rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
+                    <div className="w-11 h-11 rounded-lg bg-light-surface-container-low text-light-primary flex items-center justify-center mx-auto mb-3 border border-light-outline-variant/60">
+                      <Layers className="w-5 h-5" />
+                    </div>
+                    <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      Aucun bloc pour l'instant
+                    </p>
+                    <p className="font-body text-body-sm text-light-on-surface-variant mt-1 max-w-xs mx-auto">
+                      Ajoutez des vidéos, formulaires, produits ou FAQ pour enrichir votre page.
+                    </p>
+                  </div>
+                ) : (
+              <div className="space-y-2.5">
+                {blocks.map((block, idx) => {
+                  const def = BLOCK_TYPES.find((b) => b.type === block.type);
+                  const c = (block.content || {}) as Record<string, unknown>;
+                  const blockDisplayTitle =
+                    block.title ||
+                    (c.text as string) ||
+                    (c.name as string) ||
+                    (c.button_text as string) ||
+                    def?.label ||
+                    "Bloc";
+                  return (
+                    <article
+                      key={block.id}
+                      onClick={() => setEditingBlock(block)}
+                      className={`flex items-center gap-2.5 p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                        block.is_active
+                          ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-light-outline-variant/80 dark:border-dark-outline-variant hover:border-light-primary"
+                          : "bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/40 border-light-outline-variant/40 dark:border-dark-outline-variant/40 opacity-60"
+                      }`}
+                    >
+                      <GripVertical className="w-4 h-4 text-light-on-surface-variant/40 flex-shrink-0" />
+                      <div
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${def?.iconBg || "bg-light-surface-container-low"}`}
+                      >
+                        <BlockPreviewIcon type={block.type} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                          {blockDisplayTitle}
+                        </p>
+                        <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                          {def?.label} · {block.is_active ? "Visible" : "Masqué"}
+                        </p>
+                      </div>
+                      <div
+                        className="flex items-center gap-1 flex-shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(block.id, "up")}
+                          disabled={idx === 0}
+                          className="p-1.5 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant disabled:opacity-30 transition-colors"
+                          title="Monter"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(block.id, "down")}
+                          disabled={idx === blocks.length - 1}
+                          className="p-1.5 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant disabled:opacity-30 transition-colors"
+                          title="Descendre"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={block.is_active}
+                          onClick={() => toggleBlock(block)}
+                          className={`w-10 h-5 rounded-full p-0.5 flex items-center transition-colors mx-0.5 ${
+                            block.is_active
+                              ? "bg-light-primary justify-end"
+                              : "bg-light-surface-container dark:bg-dark-surface-container justify-start"
+                          }`}
+                          title={block.is_active ? "Désactiver" : "Activer"}
+                        >
+                          <span className="w-4 h-4 bg-white rounded-full shadow-sm" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingBlock(block)}
+                          className="p-1.5 rounded-lg hover:bg-cobalt-soft text-light-on-surface-variant hover:text-light-primary transition-colors"
+                          title="Modifier"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteBlock(block.id)}
+                          disabled={deletingBlockId === block.id}
+                          className="p-1.5 rounded-lg hover:bg-rose-soft text-light-on-surface-variant hover:text-rose-accent transition-colors"
+                          title="Supprimer"
+                        >
+                          {deletingBlockId === block.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+              </section>
+            </>
+          )}
+
+          {activeSection === "profile" && (
+            <>
+              {/* Badge Vérifié */}
+              <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant p-5">
+                <div className="flex items-center gap-2.5 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 flex items-center justify-center">
+                    <BadgeCheck className="w-4 h-4 text-light-primary" />
+                  </div>
+                  <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                    Badge Vérifié
+                  </h3>
+                  {profile?.plan === "free" && (
+                    <span className="ml-auto px-2.5 py-0.5 rounded font-mono text-mono-sm bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant flex items-center gap-1">
+                      <Lock className="w-3 h-3" /> Pro
+                    </span>
+                  )}
+                </div>
+                {profile?.plan !== "free" ? (
+                  <div className="space-y-4">
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Affiche un badge certifié à côté de votre nom sur votre page publique.
+                    </p>
+                    <div className="flex items-center justify-between py-2">
+                      <div className="flex items-center gap-3">
+                        <VerifiedBadge
+                          style={(profile as any)?.verified_badge_style}
+                          size="lg"
+                        />
+                        <div>
+                          <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                            Activer le badge vérifié
+                          </p>
+                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                            {profile?.is_verified
+                              ? "Visible sur votre profil"
+                              : "Masqué"}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!!profile?.is_verified}
+                        onClick={async () => {
+                          const newVal = !profile?.is_verified;
+                          await onUpdate({ is_verified: newVal } as any);
+                          toast({
+                            title: newVal
+                              ? "Badge vérifié activé"
+                              : "Badge vérifié masqué",
+                          });
+                        }}
+                        className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors flex-shrink-0 ${
+                          profile?.is_verified
+                            ? "bg-light-primary justify-end"
+                            : "bg-light-surface-container dark:bg-dark-surface-container justify-start"
+                        }`}
+                      >
+                        <span className="w-5 h-5 bg-white rounded-full shadow-sm" />
+                      </button>
+                    </div>
+                    {profile?.is_verified && (
+                      <div className="space-y-2">
+                        <p className="font-mono text-mono-sm text-light-on-surface-variant uppercase">
+                          Style de badge
+                        </p>
+                        <div className="grid grid-cols-5 gap-2">
+                          {BADGE_STYLES.map((badge) => (
+                            <button
+                              key={badge.id}
+                              type="button"
+                              onClick={async () => {
+                                await onUpdate({ verified_badge_style: badge.id } as any);
+                                toast({
+                                  title: `Style de badge "${badge.label}" activé`,
+                                });
+                              }}
+                              className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border transition-colors ${
+                                (profile as any)?.verified_badge_style === badge.id ||
+                                (!(profile as any)?.verified_badge_style &&
+                                  badge.id === "star")
+                                  ? "border-light-primary bg-cobalt-soft/40"
+                                  : "border-light-outline-variant/60 hover:border-light-primary"
+                              }`}
+                            >
+                              <img
+                                src={badge.src}
+                                alt={badge.label}
+                                className="w-8 h-8 object-contain"
+                              />
+                              <span className="font-label text-[10px] text-light-on-surface dark:text-dark-on-surface">
+                                {badge.label}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Le badge vérifié est disponible à partir du Plan Pro.
+                  </p>
+                )}
+              </div>
+
+              {/* Masquer le pied de page AvyLink */}
+              <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant p-5">
+                <div className="flex items-center gap-2.5 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant/60 flex items-center justify-center">
+                    <EyeOff className="w-4 h-4 text-light-primary" />
+                  </div>
+                  <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                    Pied de page AvyLink
+                  </h3>
+                  {profile?.plan === "free" && (
+                    <span className="ml-auto px-2.5 py-0.5 rounded font-mono text-mono-sm bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant flex items-center gap-1">
+                      <Lock className="w-3 h-3" /> Payant
+                    </span>
+                  )}
+                </div>
+                {profile?.plan !== "free" ? (
+                  <div className="flex items-center justify-between py-1">
+                    <div>
+                      <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                        Masquer "Créé avec AvyLink"
+                      </p>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        Supprime la mention AvyLink en bas de votre page publique
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!!(profile as any)?.hide_branding}
+                      onClick={async () => {
+                        const newVal = !(profile as any)?.hide_branding;
+                        await onUpdate({ hide_branding: newVal } as any);
+                      }}
+                      className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors flex-shrink-0 ${
+                        (profile as any)?.hide_branding
+                          ? "bg-light-primary justify-end"
+                          : "bg-light-surface-container dark:bg-dark-surface-container justify-start"
+                      }`}
+                    >
+                      <span className="w-5 h-5 bg-white rounded-full shadow-sm" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    Passez à une offre payante pour masquer la mention AvyLink sur votre page publique.
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </div>
 
-        {/* Phone mockup */}
-        <div className="mx-auto w-full max-w-[340px] pt-2">
-          <div className="rounded-[2.5rem] border-[8px] border-foreground/15 dark:border-foreground/25 bg-background shadow-2xl overflow-hidden ring-1 ring-border">
-            {/* Phone notch / status bar */}
-            <div className="h-7 bg-foreground/5 flex items-center justify-center relative">
-              <div className="w-20 h-3 rounded-full bg-foreground/15" />
+        {/* Right 5 Columns: Sticky Live Mobile Preview Frame */}
+        <aside
+          className={`lg:col-span-5 lg:sticky lg:top-24 flex flex-col items-center gap-3 min-w-0 ${
+            mobileTab === "editor" ? "hidden lg:flex" : "flex"
+          }`}
+        >
+          <div className="w-full max-w-[330px] rounded-[2rem] border-4 border-obsidian dark:border-dark-outline-variant bg-light-surface-container-lowest shadow-xl overflow-hidden flex flex-col">
+            {/* Phone notch */}
+            <div className="h-6 bg-obsidian/5 flex items-center justify-center">
+              <div className="w-16 h-2 rounded-full bg-obsidian/20" />
             </div>
 
-            {/* Scrollable live screen */}
             {(() => {
-              const currentTheme = PAGE_THEMES.find((t) => t.id === profile?.theme) || PAGE_THEMES[0];
-              const phoneBg = profile?.background_color || currentTheme.preview;
-              const isAvatarLeft = (profile as any)?.avatar_position === "left";
-              const btnRadius = profile?.button_style === "pill"
-                ? "rounded-full"
-                : profile?.button_style === "square"
-                ? "rounded-none"
-                : profile?.button_style === "soft"
-                ? "rounded-2xl"
-                : "rounded-xl";
+              const cfg = parseAppearanceConfig(profile as any);
+              const currentTheme =
+                PAGE_THEMES.find((t) => t.id === profile?.theme) || PAGE_THEMES[0];
+              const gradObj = GRADIENT_PRESETS.find(
+                (g) => g.id === cfg.bg_gradient_id,
+              );
+              const bgImg = (profile as any)?.background_image_url as
+                | string
+                | undefined;
+              const isDarkPreview =
+                profile?.theme === "dark" ||
+                (cfg.bg_mode === "gradient" && gradObj?.isDark) ||
+                (cfg.bg_mode === "solid" && isHexDark(profile?.background_color)) ||
+                (cfg.bg_mode === "image" && Boolean(bgImg));
+              const phoneBg =
+                cfg.bg_mode === "image" && bgImg
+                  ? `url(${bgImg}) center/cover no-repeat`
+                  : cfg.bg_mode === "gradient" && gradObj
+                    ? gradObj.css
+                    : profile?.background_color || currentTheme.preview;
+              const patternCss =
+                cfg.bg_pattern_id !== "none"
+                  ? getPatternStyle(cfg.bg_pattern_id, isDarkPreview)
+                  : {};
+              const fontFamily =
+                PORTFOLIO_FONT_MAP[profile?.font_style || "instrument_sans"]
+                  ?.family || PORTFOLIO_FONT_MAP.instrument_sans.family;
+              const avatarAlign = cfg.header_alignment;
+              const avatarShapeCls =
+                cfg.avatar_shape === "square"
+                  ? "rounded-none"
+                  : cfg.avatar_shape === "rounded"
+                    ? "rounded-xl"
+                    : cfg.avatar_shape === "squircle"
+                      ? "rounded-2xl"
+                      : "rounded-full";
+              const btnRadius =
+                profile?.button_style === "pill"
+                  ? "rounded-full"
+                  : profile?.button_style === "square"
+                    ? "rounded-md"
+                    : profile?.button_style === "sharp"
+                      ? "rounded-none"
+                      : profile?.button_style === "soft"
+                        ? "rounded-2xl"
+                        : "rounded-xl";
+              const textColor =
+                cfg.text_color || (isDarkPreview ? "#F8FAFC" : "#0F172A");
+              const mutedColor = isDarkPreview
+                ? "rgba(248,250,252,0.72)"
+                : "#64748B";
+              const coverH =
+                cfg.cover_height === "hidden"
+                  ? "h-0"
+                  : cfg.cover_height === "compact"
+                    ? "h-16"
+                    : cfg.cover_height === "tall"
+                      ? "h-32"
+                      : "h-24";
 
               return (
                 <div
-                  className="h-[520px] overflow-y-auto overflow-x-hidden flex flex-col justify-between"
+                  className="h-[530px] overflow-y-auto overflow-x-hidden flex flex-col justify-between relative"
                   style={{
                     background: phoneBg,
+                    fontFamily,
+                    color: textColor,
+                    ...patternCss,
                     scrollbarWidth: "none",
                   }}
                 >
                   <div>
-                    {/* Cover photo */}
                     <div className="relative">
-                      <div className="h-28 w-full bg-gradient-to-br from-primary/30 to-primary/10 overflow-hidden">
-                        {form.cover_url ? (
-                          <img
-                            src={form.cover_url}
-                            alt="Cover"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-primary/20 via-primary/10 to-secondary/30" />
-                        )}
-                      </div>
+                      {cfg.cover_height !== "hidden" && (
+                        <div className={`${coverH} w-full bg-obsidian overflow-hidden`}>
+                          {form.cover_url ? (
+                            <img
+                              src={form.cover_url}
+                              alt="Cover"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-gradient-to-br from-obsidian via-slate-800 to-light-primary/60" />
+                          )}
+                        </div>
+                      )}
 
-                      {/* Avatar */}
-                      <div className={`flex ${isAvatarLeft ? "justify-start pl-4" : "justify-center"} -mt-9 relative z-10`}>
+                      <div
+                        className={`flex ${
+                          avatarAlign === "left"
+                            ? "justify-start pl-4"
+                            : avatarAlign === "right"
+                              ? "justify-end pr-4"
+                              : "justify-center"
+                        } ${cfg.cover_height !== "hidden" ? "-mt-9" : "pt-5"} relative z-10`}
+                      >
                         <div className="relative">
                           {form.avatar_url ? (
                             <img
                               src={form.avatar_url}
                               alt="Avatar"
-                              className="w-18 h-18 rounded-full object-cover border-[3px] border-background shadow-md"
-                              style={{ width: 72, height: 72 }}
+                              className={`w-[72px] h-[72px] ${avatarShapeCls} object-cover border-4 border-light-surface-container-lowest shadow-md`}
                             />
                           ) : (
                             <div
-                              className="rounded-full gradient-primary flex items-center justify-center text-primary-foreground text-xl font-bold border-[3px] border-background shadow-md"
-                              style={{ width: 72, height: 72 }}
+                              className={`w-[72px] h-[72px] ${avatarShapeCls} bg-obsidian text-on-obsidian flex items-center justify-center text-xl font-display border-4 border-light-surface-container-lowest shadow-md`}
                             >
                               {(form.display_name || form.username || "?")[0].toUpperCase()}
                             </div>
@@ -3413,26 +3706,53 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
                       </div>
                     </div>
 
-                    {/* Profile info */}
-                    <div className={`px-4 mt-2 mb-3 ${isAvatarLeft ? "text-left" : "text-center"}`}>
-                      <div className={`flex items-center gap-1.5 ${isAvatarLeft ? "justify-start" : "justify-center"}`}>
-                        <p className="font-dm font-bold text-sm text-foreground">
-                          {form.display_name || "Ton nom"}
-                        </p>
-                      </div>
+                    <div
+                      className={`px-4 mt-2 mb-3 ${
+                        avatarAlign === "left"
+                          ? "text-left"
+                          : avatarAlign === "right"
+                            ? "text-right"
+                            : "text-center"
+                      }`}
+                    >
+                      {cfg.status_enabled && cfg.status_text && (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium mb-1.5"
+                          style={{
+                            background: isDarkPreview
+                              ? "rgba(255,255,255,0.12)"
+                              : "rgba(15,23,42,0.06)",
+                            color: textColor,
+                          }}
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          {cfg.status_text}
+                        </span>
+                      )}
+                      <p className="font-bold text-base leading-tight" style={{ color: textColor }}>
+                        {form.display_name || "Votre nom"}
+                      </p>
                       {form.username && (
-                        <p className="text-[11px] text-muted-foreground font-medium">
+                        <p className="font-mono text-[11px]" style={{ color: mutedColor }}>
                           @{form.username}
                         </p>
                       )}
                       {form.bio && (
-                        <p className="text-[11px] text-foreground/80 mt-1 leading-snug">
+                        <p className="text-[11px] mt-1 leading-snug" style={{ color: mutedColor }}>
                           {form.bio}
                         </p>
                       )}
                       {form.website && (
-                        <div className={`flex ${isAvatarLeft ? "justify-start" : "justify-center"} mt-1.5`}>
-                          <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg border border-border/50 bg-secondary/40 text-[10px] text-muted-foreground">
+                        <div
+                          className={`flex ${
+                            avatarAlign === "left"
+                              ? "justify-start"
+                              : avatarAlign === "right"
+                                ? "justify-end"
+                                : "justify-center"
+                          } mt-1.5`}
+                        >
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border border-light-outline-variant/60 bg-light-surface-container-lowest/80 text-[10px] text-light-on-surface-variant">
                             <Globe className="w-2.5 h-2.5" />
                             {form.website.replace(/^https?:\/\//, "").slice(0, 25)}
                           </span>
@@ -3440,47 +3760,56 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
                       )}
                     </div>
 
-                    {/* Active Links */}
                     {links.length > 0 && (
-                      <div className="px-3 space-y-2 mb-3">
+                      <div className="px-3.5 space-y-2 mb-3">
                         {links.map((link) => (
                           <div
                             key={link.id}
-                            className={`p-3 text-center text-xs font-semibold shadow-xs border border-border/50 bg-card/90 backdrop-blur-xs flex items-center justify-center gap-2 transition-all ${btnRadius}`}
+                            className={`py-2.5 px-3 text-center text-xs font-semibold border border-light-outline-variant/60 flex items-center justify-center gap-2 ${btnRadius}`}
+                            style={{
+                              background:
+                                cfg.card_color ||
+                                (isDarkPreview
+                                  ? "rgba(255,255,255,0.08)"
+                                  : "rgba(255,255,255,0.9)"),
+                              color: textColor,
+                            }}
                           >
-                            <Link2 className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                            <Link2
+                              className="w-3.5 h-3.5 flex-shrink-0"
+                              style={{ color: cfg.accent_color || "#0055D4" }}
+                            />
                             <span className="truncate">{link.title}</span>
                           </div>
                         ))}
                       </div>
                     )}
 
-                    {/* Live blocks */}
-                    <div className="px-3 pb-4 space-y-2">
+                    <div className="px-3.5 pb-4 space-y-2">
                       {blocks
                         .filter((b) => b.is_active)
                         .map((block) => (
                           <LivePreviewBlock key={block.id} block={block} />
                         ))}
 
-                      {blocks.filter((b) => b.is_active).length === 0 && links.length === 0 && (
-                        <div className="text-center py-8 text-muted-foreground px-4">
-                          <p className="text-xs font-medium">
-                            Ton portfolio est prêt !
-                          </p>
-                          <p className="text-[10px] mt-1">
-                            Ajoute des blocs multimédias et tes liens pour enrichir ta page.
-                          </p>
-                        </div>
-                      )}
+                      {blocks.filter((b) => b.is_active).length === 0 &&
+                        links.length === 0 && (
+                          <div className="text-center py-8 px-4" style={{ color: mutedColor }}>
+                            <p className="text-xs font-medium">
+                              Votre portfolio est prêt
+                            </p>
+                            <p className="text-[10px] mt-1">
+                              Ajoutez des liens et des blocs pour enrichir votre page.
+                            </p>
+                          </div>
+                        )}
                     </div>
                   </div>
 
-                  {/* Public branding preview */}
                   {!(profile as any)?.hide_branding && (
                     <div className="py-3 text-center">
-                      <p className="text-[9px] text-muted-foreground font-semibold flex items-center justify-center gap-1">
-                        ⚡ Créé avec <span className="text-primary font-bold">AvyLink</span>
+                      <p className="text-[9px] font-mono" style={{ color: mutedColor }}>
+                        {cfg.custom_footer_text || "Propulsé par AvyLink"}
                       </p>
                     </div>
                   )}
@@ -3488,34 +3817,37 @@ export default function DashboardPage({ profile, onUpdate }: Props) {
               );
             })()}
 
-            {/* Phone bottom bar */}
-            <div className="h-6 bg-foreground/5 flex items-center justify-center">
-              <div className="w-28 h-1 rounded-full bg-foreground/20" />
+            <div className="h-5 bg-obsidian/5 flex items-center justify-center">
+              <div className="w-24 h-1 rounded-full bg-obsidian/20" />
             </div>
           </div>
-        </div>
+
+          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Aperçu mobile en direct
+          </span>
+        </aside>
       </div>
 
       {/* Mobile quick toggle pill */}
       {mobileTab === "editor" ? (
-        <div className="md:hidden fixed bottom-20 right-4 z-40">
+        <div className="lg:hidden fixed bottom-20 right-4 z-30">
           <Button
             size="sm"
             onClick={() => setMobileTab("preview")}
-            className="rounded-full shadow-xl gradient-cta text-primary-foreground font-bold text-xs gap-1.5 px-4 h-10 border border-white/20"
+            className="rounded-full shadow-lg bg-obsidian text-on-obsidian font-label text-label-sm gap-1.5 px-4 h-10"
           >
             <Smartphone className="w-4 h-4" />
             <span>Aperçu live</span>
           </Button>
         </div>
       ) : (
-        <div className="md:hidden fixed bottom-20 right-4 z-40">
+        <div className="lg:hidden fixed bottom-20 right-4 z-30">
           <Button
             size="sm"
             onClick={() => setMobileTab("editor")}
-            className="rounded-full shadow-xl bg-card border border-border text-foreground font-bold text-xs gap-1.5 px-4 h-10"
+            className="rounded-full shadow-lg bg-light-primary text-light-on-primary font-label text-label-sm gap-1.5 px-4 h-10"
           >
-            <Layers className="w-4 h-4 text-primary" />
+            <Layers className="w-4 h-4" />
             <span>Éditer ma page</span>
           </Button>
         </div>

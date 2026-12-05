@@ -16,6 +16,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { signOut } from "@/lib/auth";
+import { AVYLINK_LOGO_SRC } from "@/components/AvyLinkLogo";
 
 import AdminOverview from "./AdminOverview";
 import AdminUsers from "./AdminUsers";
@@ -61,9 +62,9 @@ export default function AdminLayout() {
       <aside className="hidden md:flex flex-col w-60 bg-card border-r border-border flex-shrink-0">
         <div className="flex items-center gap-2.5 px-4 h-14 border-b border-border">
           <img
-            src="/icon-192.jpg"
+            src={AVYLINK_LOGO_SRC}
             alt="AvyLink"
-            className="w-8 h-8 rounded-xl object-cover"
+            className="w-8 h-8 rounded-xl object-cover bg-white border border-border"
           />
           <div>
             <span className="font-dm font-bold text-base text-foreground">
@@ -133,9 +134,9 @@ export default function AdminLayout() {
         <header className="h-14 px-6 flex items-center justify-between border-b border-border bg-card/80 backdrop-blur-sm flex-shrink-0">
           <div className="flex items-center gap-2 md:hidden">
             <img
-              src="/icon-192.jpg"
+              src={AVYLINK_LOGO_SRC}
               alt="AvyLink"
-              className="w-7 h-7 rounded-lg object-cover"
+              className="w-7 h-7 rounded-lg object-cover bg-white border border-border"
             />
             <span className="font-dm font-bold text-sm">Admin</span>
           </div>

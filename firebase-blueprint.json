@@ -106,7 +106,14 @@
         "status": { "type": "string" },
         "reference": { "type": "string" },
         "payment_method": { "type": "string" },
-        "phone_number": { "type": "string" }
+        "phone_number": { "type": "string" },
+        "gross_amount": { "type": "number" },
+        "fee_amount": { "type": "number" },
+        "fee_rate": { "type": "number" },
+        "net_amount": { "type": "number" },
+        "recipient_name": { "type": "string" },
+        "mesomb_transaction_id": { "type": "string" },
+        "description": { "type": "string" }
       },
       "required": ["user_id", "amount", "status", "reference"]
     },

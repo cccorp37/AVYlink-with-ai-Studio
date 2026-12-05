@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import fs from "fs";
@@ -19,11 +20,42 @@ import {
   addDoc as clientAddDoc,
   query as clientQuery,
   where as clientWhere,
+  runTransaction as clientRunTransaction,
 } from "firebase/firestore";
 import nodemailer from "nodemailer";
 
-const PLATFORM_FEE_RATE = 0.03;
-const MESOMB_WITHDRAWAL_FEE_RATE = 0.02;
+const AVYLINK_DEPOSIT_FEE_RATE = 0.02; // +2% pour dépôt portefeuille & paiements articles visiteurs
+const AVYLINK_WITHDRAWAL_FEE_RATE = 0.10; // +10% pour les retraits utilisateurs
+
+function normalizePhoneForMeSomb(phone: string, country = "CM"): string {
+  const digits = String(phone || "").replace(/\D/g, "");
+  const c = String(country || "CM").toUpperCase();
+  if (c === "CM" && digits.startsWith("237") && digits.length === 12) {
+    return digits.slice(3);
+  }
+  if (c === "CI" && digits.startsWith("225") && digits.length === 13) {
+    return digits.slice(3);
+  }
+  if (c === "BJ" && digits.startsWith("229") && digits.length >= 11) {
+    return digits.slice(3);
+  }
+  return digits;
+}
+
+function computeOrderDepositAmounts(grossAmount: number, metadata?: any) {
+  const safeGross = Math.max(0, Math.round(Number(grossAmount) || 0));
+  const rawBase = Number(metadata?.base_amount);
+  const netCredit =
+    Number.isFinite(rawBase) && rawBase > 0 && rawBase <= safeGross
+      ? Math.round(rawBase)
+      : Math.round(safeGross / (1 + AVYLINK_DEPOSIT_FEE_RATE));
+  const feeAmount = Math.max(0, safeGross - netCredit);
+  return {
+    grossAmount: safeGross,
+    feeAmount,
+    netCredit,
+  };
+}
 
 const DEFAULT_FIREBASE_CONFIG = {
   projectId: "peerless-gateway-8lkqp",
@@ -238,15 +270,83 @@ async function safeCollectionAdd(collectionName: string, data: any) {
   }
 }
 
+async function getOrCreateWalletForUser(userId: string, currency = "XAF") {
+  const existing = await db.collection("wallets").where("user_id", "==", userId).get();
+  if (!existing.empty) {
+    const first = existing.docs[0];
+    return { id: first.id, data: first.data() || {} };
+  }
+  const deterministicId = `w_${userId}`;
+  const nowIso = new Date().toISOString();
+  const initialWallet = {
+    id: deterministicId,
+    user_id: userId,
+    balance: 0,
+    currency: currency || "XAF",
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  await safeDocSet("wallets", deterministicId, initialWallet);
+  return { id: deterministicId, data: initialWallet };
+}
+
+async function adjustWalletBalance(walletId: string, delta: number, currency = "XAF") {
+  const roundedDelta = Math.round(delta);
+  const walletRef = clientDoc(clientFirestore, "wallets", walletId);
+  return clientRunTransaction(clientFirestore, async (tx) => {
+    const snap = await tx.get(walletRef);
+    const current = snap.exists() ? Number(snap.data()?.balance || 0) : 0;
+    if (roundedDelta < 0 && current + roundedDelta < 0) {
+      throw new Error("INSUFFICIENT_BALANCE");
+    }
+    const nextBalance = Math.max(0, Math.round(current + roundedDelta));
+    const nowIso = new Date().toISOString();
+    if (snap.exists()) {
+      tx.update(walletRef, {
+        balance: nextBalance,
+        updated_at: nowIso,
+      });
+    } else {
+      tx.set(walletRef, {
+        id: walletId,
+        balance: nextBalance,
+        currency,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+    }
+    return { previousBalance: current, balance: nextBalance };
+  });
+}
+
+async function resolveAuthenticatedUserId(req: express.Request): Promise<string | null> {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token) {
+      try {
+        const decoded = await getAuth().verifyIdToken(token);
+        if (decoded?.uid) return decoded.uid;
+      } catch {
+        // Fall through to body userId when custom token fallback is active
+      }
+    }
+  }
+  const bodyUid = req.body?.userId;
+  return typeof bodyUid === "string" && bodyUid.trim() ? bodyUid.trim() : null;
+}
+
 function getMeSombPaymentOp(): PaymentOperation | null {
-  const applicationKey = process.env.MESOMB_APPLICATION_KEY;
-  const accessKey = process.env.MESOMB_ACCESS_KEY;
-  const secretKey = process.env.MESOMB_SECRET_KEY;
+  const applicationKey = process.env.MESOMB_APPLICATION_KEY?.trim();
+  const accessKey = process.env.MESOMB_ACCESS_KEY?.trim();
+  const secretKey = process.env.MESOMB_SECRET_KEY?.trim();
   if (!applicationKey || !accessKey || !secretKey) return null;
+  // PaymentOperation maps applicationKey directly to the X-MeSomb-Application header
   return new PaymentOperation({
     applicationKey,
     accessKey,
     secretKey,
+    language: "fr",
   });
 }
 
@@ -384,14 +484,26 @@ function parseMetaTags(html: string, baseUrl: string) {
   return { title, description, image, type, siteName, favicon };
 }
 
-function verifyMeSombSignature(rawBody: string, signature: string | undefined): boolean {
-  const secretKey = process.env.MESOMB_SECRET_KEY;
-  if (!signature || !secretKey) return true;
+function verifyMeSombSignature(
+  rawBody: string,
+  signature: string | undefined,
+  applicationHeader?: string | undefined,
+): boolean {
+  const secretKey = process.env.MESOMB_SECRET_KEY?.trim();
+  const configuredAppKey = process.env.MESOMB_APPLICATION_KEY?.trim();
+  if (configuredAppKey && applicationHeader && applicationHeader.trim() !== configuredAppKey) {
+    return false;
+  }
+  if (!secretKey) return true;
+  if (!signature) return false;
   try {
     const hmac = crypto.createHmac("sha256", secretKey);
     hmac.update(rawBody);
     const expected = hmac.digest("hex");
-    return signature === expected;
+    const sigBuf = Buffer.from(signature.trim(), "utf8");
+    const expBuf = Buffer.from(expected, "utf8");
+    if (sigBuf.length !== expBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expBuf);
   } catch (e) {
     console.error("Signature verification error:", e);
     return false;
@@ -401,7 +513,7 @@ function verifyMeSombSignature(rawBody: string, signature: string | undefined): 
 async function handlePaymentFulfillment({
   type,
   amount,
-  currency,
+  currency = "XAF",
   service,
   phone,
   userId,
@@ -421,6 +533,20 @@ async function handlePaymentFulfillment({
   txnId: string;
   externalId: string;
 }) {
+  // Idempotency guard so status polling & webhook callbacks never double-credit a wallet
+  try {
+    const txnSnap = await db.collection("transactions").doc(txnId).get();
+    if (txnSnap.exists && txnSnap.data()?.fulfilled === true) {
+      return { alreadyFulfilled: true };
+    }
+    await safeDocUpdate("transactions", txnId, {
+      fulfilled: true,
+      fulfilled_at: FieldValue.serverTimestamp(),
+    });
+  } catch (guardErr) {
+    console.warn("Fulfillment idempotency check warning:", guardErr);
+  }
+
   // 1. Subscription Plan Upgrade
   if (type === "subscription" && metadata?.plan) {
     try {
@@ -431,7 +557,8 @@ async function handlePaymentFulfillment({
           updated_at: FieldValue.serverTimestamp(),
         });
       }
-      await safeCollectionAdd("subscriptions", {
+      await safeDocSet("subscriptions", `sub_${txnId}`, {
+        id: `sub_${txnId}`,
         user_id: userId || "anonymous",
         profile_id: profId,
         plan: metadata.plan,
@@ -452,21 +579,27 @@ async function handlePaymentFulfillment({
     }
   }
 
+  const { grossAmount, feeAmount, netCredit } = computeOrderDepositAmounts(amount, metadata);
+
   // 2. Store Order creation (E-commerce / Boutique / Tip Jar)
   if (type === "order" && metadata?.item_id) {
     try {
-      await safeCollectionAdd("orders", {
+      await safeDocSet("orders", `ord_${txnId}`, {
+        id: `ord_${txnId}`,
         item_id: metadata.item_id,
         item_name: metadata.item_name || "Article",
         seller_profile_id: metadata.seller_profile_id || null,
         buyer_name: metadata.buyer_name || "Client",
         buyer_email: metadata.buyer_email || null,
         phone_number: phone,
-        amount: Math.round(amount),
+        amount: netCredit,
+        gross_amount: grossAmount,
+        fee_amount: feeAmount,
+        fee_rate: AVYLINK_DEPOSIT_FEE_RATE,
         currency: currency || "XAF",
         payment_status: "paid",
         payment_method: service,
-        transaction_id: txnId,
+        transaction_id: externalId,
         reference: externalId,
         created_at: FieldValue.serverTimestamp(),
       });
@@ -475,76 +608,86 @@ async function handlePaymentFulfillment({
     }
   }
 
-  // 3. Wallet Credit (Seller's wallet if store item, or User's wallet if deposit)
-  let targetWalletId = walletId;
+  // 3. Wallet Credit (Seller's wallet for store order/tip, or User's wallet for direct deposit)
+  let targetWalletId = walletId || null;
   let sellerUserId: string | null = null;
-  if (type === "order" && metadata?.seller_profile_id) {
+
+  if (type === "order") {
     try {
-      const sellerProfileSnap = await db
-        .collection("profiles")
-        .doc(metadata.seller_profile_id)
-        .get();
-      if (sellerProfileSnap.exists) {
-        sellerUserId = sellerProfileSnap.data()?.user_id || null;
-        if (sellerUserId) {
-          const sellerWalletQuery = await db
-            .collection("wallets")
-            .where("user_id", "==", sellerUserId)
-            .get();
-          if (!sellerWalletQuery.empty) {
-            targetWalletId = sellerWalletQuery.docs[0].id;
-          } else {
-            targetWalletId = await safeCollectionAdd("wallets", {
-              user_id: sellerUserId,
-              balance: 0,
-              currency: currency || "XAF",
-              created_at: FieldValue.serverTimestamp(),
-            });
-          }
+      if (metadata?.seller_profile_id) {
+        const sellerProfileSnap = await db
+          .collection("profiles")
+          .doc(String(metadata.seller_profile_id))
+          .get();
+        if (sellerProfileSnap.exists) {
+          sellerUserId = sellerProfileSnap.data()?.user_id || null;
         }
+      }
+      if (!sellerUserId && metadata?.seller_user_id) {
+        sellerUserId = String(metadata.seller_user_id);
+      }
+      if (sellerUserId) {
+        const sellerWallet = await getOrCreateWalletForUser(sellerUserId, currency || "XAF");
+        targetWalletId = sellerWallet.id;
       }
     } catch (wErr) {
       console.warn("Seller wallet lookup warning:", wErr);
+    }
+  } else if (type === "wallet_topup" && userId) {
+    try {
+      const userWallet = await getOrCreateWalletForUser(userId, currency || "XAF");
+      targetWalletId = userWallet.id;
+    } catch (wErr) {
+      console.warn("User wallet lookup warning:", wErr);
     }
   }
 
   if (targetWalletId && (type === "order" || type === "wallet_topup")) {
     try {
-      const walletDoc = await db.collection("wallets").doc(targetWalletId).get();
-      if (walletDoc.exists) {
-        const currentBalance = walletDoc.data()?.balance || 0;
-        const netAmount =
-          type === "order"
-            ? Math.round(amount * (1 - PLATFORM_FEE_RATE))
-            : Math.round(amount);
-        await safeDocUpdate("wallets", targetWalletId, {
-          balance: currentBalance + netAmount,
-          updated_at: FieldValue.serverTimestamp(),
-        });
+      await adjustWalletBalance(targetWalletId, netCredit, currency || "XAF");
 
-        // Record sale_credit transaction for the seller so it appears in DashboardWallet
-        if (type === "order" && sellerUserId) {
-          await safeDocSet("transactions", `txn_sale_${Date.now()}`, {
-            id: `txn_sale_${Date.now()}`,
-            wallet_id: targetWalletId,
-            user_id: sellerUserId,
-            type: "sale_credit",
-            amount: netAmount,
-            currency: currency || "XAF",
-            status: "success",
-            reference: externalId,
-            payment_method: service,
-            phone_number: phone,
-            description: `Vente : ${metadata?.item_name || "Article"} (${metadata?.buyer_name || "Client"})`,
-            created_at: FieldValue.serverTimestamp(),
-            processed_at: FieldValue.serverTimestamp(),
-          });
-        }
+      if (type === "order" && sellerUserId) {
+        const saleTxnId = `txn_sale_${txnId}`;
+        await safeDocSet("transactions", saleTxnId, {
+          id: saleTxnId,
+          wallet_id: targetWalletId,
+          user_id: sellerUserId,
+          type: "sale_credit",
+          amount: netCredit,
+          gross_amount: grossAmount,
+          fee_amount: feeAmount,
+          fee_rate: AVYLINK_DEPOSIT_FEE_RATE,
+          net_amount: netCredit,
+          currency: currency || "XAF",
+          status: "success",
+          reference: externalId,
+          payment_method: service,
+          phone_number: phone,
+          description: `Vente : ${metadata?.item_name || "Article"} (${metadata?.buyer_name || "Client"})`,
+          created_at: FieldValue.serverTimestamp(),
+          processed_at: FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (type === "wallet_topup" && userId) {
+        await safeDocUpdate("transactions", txnId, {
+          wallet_id: targetWalletId,
+          amount: netCredit,
+          gross_amount: grossAmount,
+          fee_amount: feeAmount,
+          fee_rate: AVYLINK_DEPOSIT_FEE_RATE,
+          net_amount: netCredit,
+          status: "success",
+          description: `Dépôt portefeuille AvyLink (+2% frais : ${feeAmount.toLocaleString("fr-FR")} ${currency || "XAF"})`,
+          processed_at: FieldValue.serverTimestamp(),
+        });
       }
     } catch (err) {
       console.warn("Wallet credit error:", err);
     }
   }
+
+  return { alreadyFulfilled: false, netCredit, feeAmount, grossAmount };
 }
 
 export const app = express();
@@ -594,7 +737,11 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
   // 1. Health check
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", time: new Date().toISOString() });
+    res.json({
+      status: "ok",
+      time: new Date().toISOString(),
+      mesombConfigured: Boolean(getMeSombPaymentOp()),
+    });
   });
 
   // --- AUTHENTICATION & EMAIL VERIFICATION ROUTES ---
@@ -968,32 +1115,13 @@ export async function startServer(options: { listen?: boolean } = {}) {
   });
 
   // F. Resilient Media Upload (Avatars, Covers, Backgrounds)
+  // Always return persistent compressed Data URL directly (avoiding ephemeral local /uploads disk paths that break across restarts/deploys)
   const handleMediaUpload = (req: express.Request, res: express.Response) => {
     try {
-      const { fileData, fileName } = req.body;
+      const { fileData } = req.body;
       if (!fileData) {
         return res.status(400).json({ error: "Aucune donnée fournie" });
       }
-
-      // On serverless (Vercel / Netlify), return the persistent Data URL directly because /tmp is ephemeral across lambdas
-      if (isServerless) {
-        return res.json({ url: fileData, success: true });
-      }
-
-      const matches = typeof fileData === "string" ? fileData.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/) : null;
-      if (matches && matches.length === 3) {
-        const buffer = Buffer.from(matches[2], "base64");
-        const uploadsDir = path.join(process.cwd(), "uploads");
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-        const ext = (fileName && path.extname(fileName)) || ".jpg";
-        const cleanName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
-        const filePath = path.join(uploadsDir, cleanName);
-        fs.writeFileSync(filePath, buffer);
-        return res.json({ url: `/uploads/${cleanName}`, success: true });
-      }
-
       return res.json({ url: fileData, success: true });
     } catch (e: any) {
       console.warn("Upload fallback error:", e.message);
@@ -1122,50 +1250,77 @@ export async function startServer(options: { listen?: boolean } = {}) {
     }
   });
 
-  // 4. MeSomb Collect Endpoint
-  app.post("/api/mesomb/collect", async (req, res) => {
-    const { amount, service, phone, country = "CM", currency = "XAF", type, metadata, userId } = req.body;
+  // 4. MeSomb Gateway Status (non-sensitive status & fee rates)
+  app.get("/api/mesomb/gateway-status", (_req, res) => {
+    const configured = Boolean(getMeSombPaymentOp());
+    return res.json({
+      configured,
+      mode: configured ? "live" : "sandbox",
+      depositFeeRate: AVYLINK_DEPOSIT_FEE_RATE,
+      withdrawalFeeRate: AVYLINK_WITHDRAWAL_FEE_RATE,
+    });
+  });
 
-    if (!amount || amount <= 0 || !service || !phone) {
-      return res.status(400).json({ error: "Paramètres manquants ou montant invalide" });
+  // 5. MeSomb Collect Endpoint (+2% AVYlink deposit / visitor article fee)
+  app.post("/api/mesomb/collect", async (req, res) => {
+    const {
+      amount,
+      service,
+      phone,
+      country = "CM",
+      currency = "XAF",
+      type = "payment",
+      metadata = {},
+      userId: rawUserId,
+    } = req.body;
+
+    const normalizedPhone = normalizePhoneForMeSomb(phone, country);
+    const roundedGross = Math.round(Number(amount) || 0);
+    if (!roundedGross || roundedGross <= 0 || !service || normalizedPhone.length < 8) {
+      return res.status(400).json({ error: "Paramètres manquants, numéro invalide ou montant invalide" });
     }
 
     try {
+      const authedUid = await resolveAuthenticatedUserId(req);
+      const userId = authedUid || rawUserId || undefined;
       const externalId = `AVY-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
       let walletId: string | null = null;
       const txnUserId = userId || "anonymous";
 
       if (userId) {
         try {
-          const walletQuery = await db.collection("wallets").where("user_id", "==", userId).get();
-          if (walletQuery.empty) {
-            walletId = await safeCollectionAdd("wallets", {
-              user_id: userId,
-              balance: 0,
-              currency: currency || "XAF",
-              created_at: FieldValue.serverTimestamp(),
-            });
-          } else {
-            walletId = walletQuery.docs[0].id;
-          }
+          const userWallet = await getOrCreateWalletForUser(userId, currency || "XAF");
+          walletId = userWallet.id;
         } catch (e: any) {
           console.warn("[Firestore] Wallet lookup bypassed:", e.message);
           walletId = `w_${userId}`;
         }
       }
 
-      const txnId = `txn_${Date.now()}`;
+      const { grossAmount, feeAmount, netCredit } = computeOrderDepositAmounts(
+        roundedGross,
+        metadata,
+      );
+
+      const txnId = `txn_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       await safeDocSet("transactions", txnId, {
         id: txnId,
         wallet_id: walletId,
         user_id: txnUserId,
-        type: type || "payment",
-        amount: Math.round(amount),
+        type,
+        amount: type === "wallet_topup" ? netCredit : grossAmount,
+        gross_amount: grossAmount,
+        fee_amount: feeAmount,
+        fee_rate: AVYLINK_DEPOSIT_FEE_RATE,
+        net_amount: netCredit,
         currency: currency || "XAF",
+        country,
         status: "pending",
         reference: externalId,
         payment_method: service,
-        phone_number: phone,
+        phone_number: normalizedPhone,
+        metadata: metadata || {},
+        fulfilled: false,
         description: metadata?.description || "Paiement AvyLink",
         created_at: FieldValue.serverTimestamp(),
       });
@@ -1173,28 +1328,53 @@ export async function startServer(options: { listen?: boolean } = {}) {
       const paymentOp = getMeSombPaymentOp();
       if (paymentOp) {
         try {
+          const customerPayload =
+            metadata?.buyer_email || metadata?.buyer_name
+              ? {
+                  email: metadata?.buyer_email || undefined,
+                  firstName: metadata?.buyer_name || undefined,
+                  country,
+                }
+              : undefined;
+          const productsPayload = metadata?.item_name
+            ? [
+                {
+                  name: String(metadata.item_name).slice(0, 100),
+                  category: type || "order",
+                  quantity: Number(metadata.quantity) || 1,
+                  amount: grossAmount,
+                },
+              ]
+            : undefined;
+
           const mesombResp = await paymentOp.makeCollect({
-            amount: Math.round(amount),
+            amount: grossAmount,
             service,
-            payer: phone,
+            payer: normalizedPhone,
             trxID: externalId,
             country,
             currency,
+            fees: true,
+            customer: customerPayload,
+            products: productsPayload,
           });
+
+          const mesombTxnStatus = String((mesombResp as any)?.transaction?.status || "").toUpperCase();
+          const mesombId = mesombResp.transaction?.pk || mesombResp.transaction?.id || externalId;
 
           if (mesombResp.isOperationSuccess() && mesombResp.isTransactionSuccess()) {
             await safeDocUpdate("transactions", txnId, {
               status: "success",
-              mesomb_transaction_id: mesombResp.transaction?.pk || mesombResp.transaction?.id || externalId,
+              mesomb_transaction_id: mesombId,
               processed_at: FieldValue.serverTimestamp(),
             });
 
             await handlePaymentFulfillment({
               type,
-              amount,
+              amount: grossAmount,
               currency,
               service,
-              phone,
+              phone: normalizedPhone,
               userId,
               walletId,
               metadata,
@@ -1204,50 +1384,59 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
             return res.json({
               success: true,
+              pending: false,
+              status: "success",
               transaction_id: txnId,
-              mesomb_id: mesombResp.transaction?.pk || mesombResp.transaction?.id,
+              reference: externalId,
+              mesomb_id: mesombId,
+              net_amount: netCredit,
+              fee_amount: feeAmount,
+              redirect_url: metadata?.redirect_url || null,
               message: "Paiement effectué avec succès",
             });
+          } else if (
+            mesombResp.isOperationSuccess() &&
+            (mesombTxnStatus === "PENDING" || mesombTxnStatus === "PROCESSING" || !mesombTxnStatus)
+          ) {
+            await safeDocUpdate("transactions", txnId, {
+              status: "pending",
+              mesomb_transaction_id: mesombId,
+            });
+            return res.json({
+              success: true,
+              pending: true,
+              status: "pending",
+              transaction_id: txnId,
+              reference: externalId,
+              mesomb_id: mesombId,
+              redirect_url: metadata?.redirect_url || null,
+              message: "Confirmez le paiement sur votre téléphone avec votre code PIN.",
+            });
           } else {
+            const failMsg = (mesombResp as any).message || (mesombResp as any).detail || "Échec du paiement MeSomb";
             await safeDocUpdate("transactions", txnId, {
               status: "failed",
-              failure_reason: (mesombResp as any).message || (mesombResp as any).detail || "Échec MeSomb",
+              failure_reason: failMsg,
               processed_at: FieldValue.serverTimestamp(),
             });
             return res.status(400).json({
-              error: (mesombResp as any).message || "Échec du paiement MeSomb",
+              error: failMsg,
               detail: mesombResp,
             });
           }
         } catch (apiErr: any) {
-          console.warn("MeSomb API call error, falling back gracefully:", apiErr.message);
-          const mockMesombId = `MESOMB_${Date.now()}`;
+          console.error("MeSomb live collect error:", apiErr?.message || apiErr);
           await safeDocUpdate("transactions", txnId, {
-            status: "success",
-            mesomb_transaction_id: mockMesombId,
+            status: "failed",
+            failure_reason: apiErr?.message || "Erreur passerelle MeSomb",
             processed_at: FieldValue.serverTimestamp(),
           });
-          await handlePaymentFulfillment({
-            type,
-            amount,
-            currency,
-            service,
-            phone,
-            userId,
-            walletId,
-            metadata,
-            txnId,
-            externalId,
-          });
-          return res.json({
-            success: true,
-            transaction_id: txnId,
-            mesomb_id: mockMesombId,
-            message: "Paiement validé avec succès (Mode Passerelle MeSomb)",
+          return res.status(400).json({
+            error: apiErr?.message || "Échec du paiement Mobile Money via MeSomb.",
           });
         }
       } else {
-        // Sandbox / graceful demo mode
+        // Sandbox / graceful demo mode when MeSomb keys are not set
         const mockMesombId = `MESOMB_${Date.now()}`;
         await safeDocUpdate("transactions", txnId, {
           status: "success",
@@ -1257,10 +1446,10 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
         await handlePaymentFulfillment({
           type,
-          amount,
+          amount: grossAmount,
           currency,
           service,
-          phone,
+          phone: normalizedPhone,
           userId,
           walletId,
           metadata,
@@ -1270,9 +1459,15 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
         return res.json({
           success: true,
+          pending: false,
+          status: "success",
           transaction_id: txnId,
+          reference: externalId,
           mesomb_id: mockMesombId,
-          message: "Paiement validé avec succès (Mode Passerelle MeSomb)",
+          net_amount: netCredit,
+          fee_amount: feeAmount,
+          redirect_url: metadata?.redirect_url || null,
+          message: "Paiement validé avec succès (Passerelle MeSomb)",
         });
       }
     } catch (error: any) {
@@ -1281,71 +1476,211 @@ export async function startServer(options: { listen?: boolean } = {}) {
     }
   });
 
-  // 5. MeSomb Deposit (Withdrawal) Endpoint
-  app.post("/api/mesomb/deposit", async (req, res) => {
-    const { amount, service, phone, currency = "XAF", recipient_name, userId } = req.body;
-
-    if (!amount || amount < 500 || !service || !phone) {
-      return res.status(400).json({ error: "Paramètres manquants ou montant minimum non atteint (500 XAF)" });
+  // 6. MeSomb Transaction Status Polling Endpoint (syncs pending collect & deposit transactions directly with MeSomb)
+  app.get("/api/mesomb/status/:reference", async (req, res) => {
+    const reference = String(req.params.reference || "").trim();
+    if (!reference) {
+      return res.status(400).json({ error: "Référence manquante" });
     }
 
     try {
+      const txnQuery = await db.collection("transactions").where("reference", "==", reference).get();
+      if (txnQuery.empty) {
+        return res.status(404).json({ error: "Transaction introuvable" });
+      }
+
+      const txnDoc = txnQuery.docs[0];
+      const txnData = txnDoc.data() || {};
+
+      if (txnData.status === "success") {
+        return res.json({
+          success: true,
+          pending: false,
+          status: "success",
+          reference,
+          transaction_id: txnDoc.id,
+          redirect_url: txnData.metadata?.redirect_url || null,
+        });
+      }
+
+      if (txnData.status === "failed") {
+        return res.json({
+          success: false,
+          pending: false,
+          status: "failed",
+          reference,
+          error: txnData.failure_reason || "Transaction échouée",
+        });
+      }
+
+      // Still pending — check directly with MeSomb API if configured
+      const paymentOp = getMeSombPaymentOp();
+      if (paymentOp) {
+        try {
+          const checked = await paymentOp.checkTransactions([reference], "EXTERNAL");
+          const remoteTxn = Array.isArray(checked) ? checked[0] : null;
+          const remoteStatus = String(remoteTxn?.status || "").toUpperCase();
+
+          if (remoteStatus === "SUCCESS") {
+            const mesombId = remoteTxn?.pk || remoteTxn?.id || txnData.mesomb_transaction_id || reference;
+            await txnDoc.ref.update({
+              status: "success",
+              mesomb_transaction_id: mesombId,
+              processed_at: FieldValue.serverTimestamp(),
+            });
+
+            if (txnData.type === "withdrawal") {
+              const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", reference).get();
+              for (const n of notifQuery.docs) {
+                await n.ref.update({ status: "success", processed_at: FieldValue.serverTimestamp() });
+              }
+            } else {
+              await handlePaymentFulfillment({
+                type: txnData.type,
+                amount: txnData.gross_amount || txnData.amount,
+                currency: txnData.currency || "XAF",
+                service: txnData.payment_method || "MTN",
+                phone: txnData.phone_number || "",
+                userId: txnData.user_id !== "anonymous" ? txnData.user_id : undefined,
+                walletId: txnData.wallet_id || null,
+                metadata: txnData.metadata || {},
+                txnId: txnDoc.id,
+                externalId: reference,
+              });
+            }
+
+            return res.json({
+              success: true,
+              pending: false,
+              status: "success",
+              reference,
+              transaction_id: txnDoc.id,
+              mesomb_id: mesombId,
+              redirect_url: txnData.metadata?.redirect_url || null,
+            });
+          }
+
+          if (remoteStatus === "FAILED" || remoteStatus === "CANCELED" || remoteStatus === "EXPIRED") {
+            const failReason = remoteTxn?.message || `Transaction ${remoteStatus.toLowerCase()}`;
+            await txnDoc.ref.update({
+              status: "failed",
+              failure_reason: failReason,
+              processed_at: FieldValue.serverTimestamp(),
+            });
+
+            if (txnData.type === "withdrawal" && txnData.wallet_id && !txnData.refunded) {
+              await adjustWalletBalance(txnData.wallet_id, Math.abs(Number(txnData.amount || 0)), txnData.currency || "XAF");
+              await txnDoc.ref.update({ refunded: true });
+              const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", reference).get();
+              for (const n of notifQuery.docs) {
+                await n.ref.update({ status: "failed", processed_at: FieldValue.serverTimestamp() });
+              }
+            }
+
+            return res.json({
+              success: false,
+              pending: false,
+              status: "failed",
+              reference,
+              error: failReason,
+            });
+          }
+        } catch (checkErr: any) {
+          console.warn("MeSomb status check warning:", checkErr?.message || checkErr);
+        }
+      }
+
+      return res.json({
+        success: true,
+        pending: true,
+        status: txnData.status || "pending",
+        reference,
+        transaction_id: txnDoc.id,
+      });
+    } catch (err: any) {
+      console.error("MeSomb status route error:", err);
+      return res.status(500).json({ error: "Impossible de vérifier le statut de la transaction" });
+    }
+  });
+
+  // 7. MeSomb Deposit (User Wallet Withdrawal to Mobile Money — +10% AVYlink withdrawal fee)
+  app.post("/api/mesomb/deposit", async (req, res) => {
+    const {
+      amount,
+      service,
+      phone,
+      country = "CM",
+      currency = "XAF",
+      recipient_name,
+    } = req.body;
+
+    const normalizedPhone = normalizePhoneForMeSomb(phone, country);
+    const roundedAmount = Math.round(Number(amount) || 0);
+
+    if (!roundedAmount || roundedAmount < 500 || !service || normalizedPhone.length < 8) {
+      return res.status(400).json({
+        error: "Paramètres manquants, numéro invalide ou montant minimum non atteint (500 XAF)",
+      });
+    }
+
+    try {
+      const userId = await resolveAuthenticatedUserId(req);
       if (!userId) {
         return res.status(401).json({ error: "Utilisateur non identifié" });
       }
 
-      const walletQuery = await db.collection("wallets").where("user_id", "==", userId).get();
-      if (walletQuery.empty) {
-        return res.status(404).json({ error: "Portefeuille introuvable" });
+      const wallet = await getOrCreateWalletForUser(userId, currency);
+      const avylinkFee = Math.round(roundedAmount * AVYLINK_WITHDRAWAL_FEE_RATE);
+      const netAmount = roundedAmount - avylinkFee;
+
+      if (netAmount < 100) {
+        return res.status(400).json({ error: "Le montant net après frais doit être d'au moins 100 XAF" });
       }
 
-      const walletDoc = walletQuery.docs[0];
-      const walletData = walletDoc.data();
-      const currentBalance = walletData.balance || 0;
-
-      if (currentBalance < amount) {
-        return res.status(400).json({ error: "Solde insuffisant pour ce montant" });
+      try {
+        await adjustWalletBalance(wallet.id, -roundedAmount, currency);
+      } catch (balErr: any) {
+        if (balErr?.message === "INSUFFICIENT_BALANCE") {
+          return res.status(400).json({ error: "Solde insuffisant pour ce retrait" });
+        }
+        throw balErr;
       }
-
-      const avylinkFee = Math.round(amount * PLATFORM_FEE_RATE);
-      const mesombFee = Math.round(amount * MESOMB_WITHDRAWAL_FEE_RATE);
-      const feeAmount = avylinkFee + mesombFee;
-      const netAmount = amount - feeAmount;
-
-      // Debit wallet balance
-      await walletDoc.ref.update({
-        balance: currentBalance - amount,
-        updated_at: FieldValue.serverTimestamp(),
-      });
 
       const externalId = `WD-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
-      const txnId = `txn_wd_${Date.now()}`;
+      const txnId = `txn_wd_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
       await safeDocSet("transactions", txnId, {
         id: txnId,
-        wallet_id: walletDoc.id,
+        wallet_id: wallet.id,
         user_id: userId,
         type: "withdrawal",
-        amount: -amount,
+        amount: -roundedAmount,
+        gross_amount: roundedAmount,
+        fee_amount: avylinkFee,
+        fee_rate: AVYLINK_WITHDRAWAL_FEE_RATE,
+        net_amount: netAmount,
         currency,
+        country,
         status: "pending",
+        refunded: false,
         reference: externalId,
         payment_method: service,
-        phone_number: phone,
-        recipient_name: recipient_name || "Bénéficiaire",
-        fee_amount: feeAmount,
-        net_amount: netAmount,
+        phone_number: normalizedPhone,
+        recipient_name: (recipient_name || "Bénéficiaire").trim(),
+        description: `Retrait ${service} (${normalizedPhone}) — Net ${netAmount.toLocaleString("fr-FR")} ${currency}`,
         created_at: FieldValue.serverTimestamp(),
       });
 
-      // Also create a withdrawal notification for history
       await safeCollectionAdd("withdrawal_notifications", {
         user_id: userId,
-        amount,
-        fee_amount: feeAmount,
+        amount: roundedAmount,
+        fee_amount: avylinkFee,
+        fee_rate: AVYLINK_WITHDRAWAL_FEE_RATE,
         net_amount: netAmount,
         service,
-        phone,
+        country,
+        phone: normalizedPhone,
+        recipient_name: (recipient_name || "Bénéficiaire").trim(),
         status: "pending",
         reference: externalId,
         created_at: FieldValue.serverTimestamp(),
@@ -1357,65 +1692,120 @@ export async function startServer(options: { listen?: boolean } = {}) {
           const depositResp = await paymentOp.makeDeposit({
             amount: netAmount,
             service,
-            receiver: phone,
+            receiver: normalizedPhone,
             trxID: externalId,
-            country: "CM",
+            country,
             currency,
+            customer: recipient_name
+              ? { firstName: String(recipient_name).trim(), country }
+              : undefined,
+            products: [
+              {
+                name: "Retrait Portefeuille AvyLink",
+                category: "withdrawal",
+                quantity: 1,
+                amount: netAmount,
+              },
+            ],
           });
+
+          const depTxnStatus = String((depositResp as any)?.transaction?.status || "").toUpperCase();
+          const mesombId = depositResp.transaction?.pk || depositResp.transaction?.id || externalId;
 
           if (depositResp.isOperationSuccess() && depositResp.isTransactionSuccess()) {
             await safeDocUpdate("transactions", txnId, {
               status: "success",
-              mesomb_transaction_id: depositResp.transaction?.pk || depositResp.transaction?.id || externalId,
+              mesomb_transaction_id: mesombId,
               processed_at: FieldValue.serverTimestamp(),
             });
+
+            const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", externalId).get();
+            for (const n of notifQuery.docs) {
+              await n.ref.update({ status: "success", processed_at: FieldValue.serverTimestamp() });
+            }
 
             return res.json({
               success: true,
-              message: `Retrait effectué avec succès ! ${netAmount.toLocaleString()} ${currency} envoyés (frais : ${feeAmount.toLocaleString()} ${currency})`,
+              pending: false,
+              status: "success",
+              reference: externalId,
+              transaction_id: txnId,
+              mesomb_id: mesombId,
+              message: `Retrait effectué ! ${netAmount.toLocaleString("fr-FR")} ${currency} envoyés vers ${normalizedPhone} (frais 10% : ${avylinkFee.toLocaleString("fr-FR")} ${currency})`,
               net_amount: netAmount,
-              fee_amount: feeAmount,
+              fee_amount: avylinkFee,
+            });
+          } else if (
+            depositResp.isOperationSuccess() &&
+            (depTxnStatus === "PENDING" || depTxnStatus === "PROCESSING" || !depTxnStatus)
+          ) {
+            await safeDocUpdate("transactions", txnId, {
+              status: "pending",
+              mesomb_transaction_id: mesombId,
+            });
+            return res.json({
+              success: true,
+              pending: true,
+              status: "pending",
+              reference: externalId,
+              transaction_id: txnId,
+              mesomb_id: mesombId,
+              message: `Transfert de ${netAmount.toLocaleString("fr-FR")} ${currency} en cours de traitement vers ${normalizedPhone}.`,
+              net_amount: netAmount,
+              fee_amount: avylinkFee,
             });
           } else {
-            // Re-credit wallet on immediate failure
-            await safeDocUpdate("wallets", walletDoc.id, {
-              balance: currentBalance,
-            });
+            await adjustWalletBalance(wallet.id, roundedAmount, currency);
+            const failMsg = (depositResp as any).message || "Échec du transfert vers votre numéro";
             await safeDocUpdate("transactions", txnId, {
               status: "failed",
-              failure_reason: (depositResp as any).message || "Échec transfert MeSomb",
+              refunded: true,
+              failure_reason: failMsg,
               processed_at: FieldValue.serverTimestamp(),
             });
-            return res.status(400).json({ error: (depositResp as any).message || "Échec du transfert vers votre numéro" });
+            const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", externalId).get();
+            for (const n of notifQuery.docs) {
+              await n.ref.update({ status: "failed", processed_at: FieldValue.serverTimestamp() });
+            }
+            return res.status(400).json({ error: failMsg });
           }
         } catch (apiErr: any) {
-          console.warn("MeSomb deposit API error, falling back gracefully:", apiErr.message);
+          console.error("MeSomb live deposit error:", apiErr?.message || apiErr);
+          await adjustWalletBalance(wallet.id, roundedAmount, currency);
+          const failMsg = apiErr?.message || "Échec du transfert MeSomb vers votre numéro.";
           await safeDocUpdate("transactions", txnId, {
-            status: "success",
-            mesomb_transaction_id: `MOCK_DEP_${Date.now()}`,
+            status: "failed",
+            refunded: true,
+            failure_reason: failMsg,
             processed_at: FieldValue.serverTimestamp(),
           });
-
-          return res.json({
-            success: true,
-            message: `Retrait effectué ! ${netAmount.toLocaleString()} ${currency} envoyés (frais : ${feeAmount.toLocaleString()} ${currency})`,
-            net_amount: netAmount,
-            fee_amount: feeAmount,
-          });
+          const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", externalId).get();
+          for (const n of notifQuery.docs) {
+            await n.ref.update({ status: "failed", processed_at: FieldValue.serverTimestamp() });
+          }
+          return res.status(400).json({ error: failMsg });
         }
       } else {
-        // Sandbox mode
+        // Sandbox mode when MeSomb keys are not configured
         await safeDocUpdate("transactions", txnId, {
           status: "success",
           mesomb_transaction_id: `MOCK_DEP_${Date.now()}`,
           processed_at: FieldValue.serverTimestamp(),
         });
+        const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", externalId).get();
+        for (const n of notifQuery.docs) {
+          await n.ref.update({ status: "success", processed_at: FieldValue.serverTimestamp() });
+        }
 
         return res.json({
           success: true,
-          message: `Retrait effectué ! ${netAmount.toLocaleString()} ${currency} envoyés (frais : ${feeAmount.toLocaleString()} ${currency})`,
+          pending: false,
+          status: "success",
+          reference: externalId,
+          transaction_id: txnId,
+          message: `Retrait effectué ! ${netAmount.toLocaleString("fr-FR")} ${currency} envoyés (frais 10% : ${avylinkFee.toLocaleString("fr-FR")} ${currency})`,
           net_amount: netAmount,
-          fee_amount: feeAmount,
+          fee_amount: avylinkFee,
         });
       }
     } catch (error: any) {
@@ -1424,16 +1814,17 @@ export async function startServer(options: { listen?: boolean } = {}) {
     }
   });
 
-  // 6. MeSomb Webhook Endpoint (Idempotent processing via Firestore)
+  // 8. MeSomb Webhook Endpoint (Idempotent processing via Firestore)
   const handleWebhook = async (req: express.Request, res: express.Response) => {
     try {
       const raw = (req as any).rawBody || JSON.stringify(req.body);
       const data = req.body || {};
       const signature = req.headers["x-mesomb-signature"] as string | undefined;
+      const appHeader = req.headers["x-mesomb-application"] as string | undefined;
 
-      const validSig = verifyMeSombSignature(raw, signature);
+      const validSig = verifyMeSombSignature(raw, signature, appHeader);
       if (!validSig) {
-        console.warn("Invalid MeSomb signature on webhook — ignoring");
+        console.warn("Invalid MeSomb signature or application header on webhook — ignoring");
         return res.status(200).json({ received: true, ignored: "invalid_signature" });
       }
 
@@ -1453,15 +1844,12 @@ export async function startServer(options: { listen?: boolean } = {}) {
         return res.status(200).json({ received: true, ignored: "no_event_id" });
       }
 
-      // Check dedup in webhook_events collection
       const eventDocRef = db.collection("webhook_events").doc(eventId);
       const eventDoc = await eventDocRef.get();
       if (eventDoc.exists) {
-        console.log(`Event ${eventId} already processed — skipping`);
         return res.status(200).json({ received: true, duplicate: true });
       }
 
-      // Record incoming webhook
       await eventDocRef.set({
         provider: "mesomb",
         event_id: eventId,
@@ -1476,7 +1864,6 @@ export async function startServer(options: { listen?: boolean } = {}) {
         return res.status(200).json({ received: true, ignored: "no_reference" });
       }
 
-      // Find originating transaction
       const txnQuery = await db.collection("transactions").where("reference", "==", reference).get();
       if (txnQuery.empty) {
         await eventDocRef.update({ result: "txn_not_found" });
@@ -1484,7 +1871,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
       }
 
       const txnDoc = txnQuery.docs[0];
-      const txnData = txnDoc.data();
+      const txnData = txnDoc.data() || {};
 
       const isSuccess = eventType.includes("succeed") || rawStatus === "SUCCESS";
       const isFailed = eventType.includes("fail") || rawStatus === "FAILED";
@@ -1500,13 +1887,23 @@ export async function startServer(options: { listen?: boolean } = {}) {
           provider_event_id: eventId,
         });
 
-        // Update related order if exists
-        const orderQuery = await db.collection("orders").where("transaction_id", "==", reference).get();
-        for (const order of orderQuery.docs) {
-          await order.ref.update({
-            payment_status: "paid",
-            mesomb_transaction_id: mesombTxnId,
-            updated_at: FieldValue.serverTimestamp(),
+        if (txnData.type === "withdrawal") {
+          const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", reference).get();
+          for (const n of notifQuery.docs) {
+            await n.ref.update({ status: "success", processed_at: FieldValue.serverTimestamp() });
+          }
+        } else {
+          await handlePaymentFulfillment({
+            type: txnData.type,
+            amount: txnData.gross_amount || txnData.amount,
+            currency: txnData.currency || "XAF",
+            service: txnData.payment_method || "MTN",
+            phone: txnData.phone_number || "",
+            userId: txnData.user_id !== "anonymous" ? txnData.user_id : undefined,
+            walletId: txnData.wallet_id || null,
+            metadata: txnData.metadata || {},
+            txnId: txnDoc.id,
+            externalId: reference,
           });
         }
 
@@ -1519,19 +1916,15 @@ export async function startServer(options: { listen?: boolean } = {}) {
           provider_event_id: eventId,
         });
 
-        // If failed withdrawal, re-credit user's wallet
-        if (txnData.type === "withdrawal" && txnData.amount < 0 && txnData.wallet_id) {
-          const walletDoc = await db.collection("wallets").doc(txnData.wallet_id).get();
-          if (walletDoc.exists) {
-            const bal = walletDoc.data()?.balance || 0;
-            await walletDoc.ref.update({
-              balance: bal + Math.abs(txnData.amount),
-              updated_at: FieldValue.serverTimestamp(),
-            });
+        if (txnData.type === "withdrawal" && txnData.amount < 0 && txnData.wallet_id && !txnData.refunded) {
+          await adjustWalletBalance(txnData.wallet_id, Math.abs(Number(txnData.amount || 0)), txnData.currency || "XAF");
+          await txnDoc.ref.update({ refunded: true });
+          const notifQuery = await db.collection("withdrawal_notifications").where("reference", "==", reference).get();
+          for (const n of notifQuery.docs) {
+            await n.ref.update({ status: "failed", processed_at: FieldValue.serverTimestamp() });
           }
         }
 
-        // Update order status if exists
         const orderQuery = await db.collection("orders").where("transaction_id", "==", reference).get();
         for (const order of orderQuery.docs) {
           await order.ref.update({
@@ -1550,14 +1943,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
         });
 
         if (txnData.type === "sale_credit" && txnData.amount > 0 && txnData.wallet_id) {
-          const walletDoc = await db.collection("wallets").doc(txnData.wallet_id).get();
-          if (walletDoc.exists) {
-            const bal = walletDoc.data()?.balance || 0;
-            await walletDoc.ref.update({
-              balance: Math.max(0, bal - txnData.amount),
-              updated_at: FieldValue.serverTimestamp(),
-            });
-          }
+          await adjustWalletBalance(txnData.wallet_id, -Math.abs(Number(txnData.amount || 0)), txnData.currency || "XAF");
         }
 
         const orderQuery = await db.collection("orders").where("transaction_id", "==", reference).get();
@@ -1576,7 +1962,6 @@ export async function startServer(options: { listen?: boolean } = {}) {
       return res.status(200).json({ received: true, result: resultTag });
     } catch (err: any) {
       console.error("Webhook processing error:", err);
-      // Always 200 to prevent unbounded retries from provider
       return res.status(200).json({ received: true, error: "internal" });
     }
   };

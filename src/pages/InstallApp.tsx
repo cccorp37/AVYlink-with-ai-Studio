@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
+import { AVYLINK_LOGO_SRC } from "@/components/AvyLinkLogo";
 
 const InstallApp = () => {
   const navigate = useNavigate();
@@ -43,9 +44,9 @@ const InstallApp = () => {
         >
           {/* Logo */}
           <div className="flex justify-center">
-            <div className="w-20 h-20 rounded-[1.5rem] overflow-hidden shadow-blue-lg border-4 border-background">
+            <div className="w-20 h-20 rounded-[1.5rem] overflow-hidden shadow-blue-lg border-4 border-background bg-white">
               <img
-                src="/pwa-192x192.png"
+                src={AVYLINK_LOGO_SRC}
                 alt="AvyLink"
                 className="w-full h-full object-cover"
                 onError={(e) => {

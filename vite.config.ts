@@ -18,6 +18,7 @@ export default defineConfig(() => ({
       registerType: "autoUpdate",
       injectRegister: "auto",
       includeAssets: [
+        "assets/aistudio/file_1769209205263_2_534df93b.jpg",
         "favicon.ico",
         "apple-touch-icon.png",
         "pwa-192x192.png",
@@ -80,6 +81,18 @@ export default defineConfig(() => ({
         start_url: "/",
         icons: [
           {
+            src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg",
+            sizes: "192x192",
+            type: "image/jpeg",
+            purpose: "any",
+          },
+          {
+            src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg",
+            sizes: "512x512",
+            type: "image/jpeg",
+            purpose: "any maskable",
+          },
+          {
             src: "/pwa-192x192.png",
             sizes: "192x192",
             type: "image/png",
@@ -91,18 +104,6 @@ export default defineConfig(() => ({
             type: "image/png",
             purpose: "any",
           },
-          {
-            src: "/icon-192.jpg",
-            sizes: "192x192",
-            type: "image/jpeg",
-            purpose: "maskable",
-          },
-          {
-            src: "/icon-512.jpg",
-            sizes: "512x512",
-            type: "image/jpeg",
-            purpose: "maskable",
-          },
         ],
         shortcuts: [
           {
@@ -110,14 +111,14 @@ export default defineConfig(() => ({
             short_name: "Dashboard",
             description: "Gérer ma page et mes statistiques",
             url: "/dashboard",
-            icons: [{ src: "/pwa-192x192.png", sizes: "192x192" }],
+            icons: [{ src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg", sizes: "192x192" }],
           },
           {
             name: "Éditer ma page",
             short_name: "Ma Page",
             description: "Personnaliser mon portfolio",
             url: "/dashboard/page",
-            icons: [{ src: "/pwa-192x192.png", sizes: "192x192" }],
+            icons: [{ src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg", sizes: "192x192" }],
           },
         ],
         categories: ["social", "productivity", "business"],

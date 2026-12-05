@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { AvyLinkLogo } from "@/components/AvyLinkLogo";
 
 const Footer = () => {
   const [email, setEmail] = useState("");
@@ -28,14 +29,7 @@ const Footer = () => {
       <div className="max-w-6xl mx-auto flex flex-col gap-gutter-xl">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-xl">
           <div className="flex flex-col gap-gutter-xs">
-            <div className="flex items-center gap-gutter-sm">
-              <div className="w-8 h-8 rounded-lg bg-light-primary text-white flex items-center justify-center font-display text-headline-md">
-                A
-              </div>
-              <span className="font-display text-headline-lg text-on-obsidian">
-                AvyLink
-              </span>
-            </div>
+            <AvyLinkLogo size="sm" showText dark />
             <p className="font-body text-body-sm text-obsidian-muted max-w-sm">
               Studio créateur, portfolio public et boutique en un seul lien.
             </p>

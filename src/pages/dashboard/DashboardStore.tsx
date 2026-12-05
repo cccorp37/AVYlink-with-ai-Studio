@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { firestoreDB as supabase } from "@/lib/db";
+import { computeDepositBreakdown } from "@/lib/fees";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -517,7 +518,7 @@ export default function DashboardStore({ profile }: Props) {
                         </span>
                         <p className="font-mono text-[10px] text-light-on-surface-variant">
                           Client paie :{" "}
-                          {Math.round(item.price * 1.03).toLocaleString("fr-FR")} FCFA
+                          {computeDepositBreakdown(item.price).totalToPay.toLocaleString("fr-FR")} FCFA (+2%)
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
@@ -689,8 +690,8 @@ export default function DashboardStore({ profile }: Props) {
                 {form.price && (
                   <p className="font-mono text-[10px] text-light-on-surface-variant mt-1">
                     Client paiera :{" "}
-                    {Math.round(parseInt(form.price) * 1.03).toLocaleString("fr-FR")}{" "}
-                    FCFA (3% inclus)
+                    {computeDepositBreakdown(parseInt(form.price, 10) || 0).totalToPay.toLocaleString("fr-FR")}{" "}
+                    FCFA (+2% inclus)
                   </p>
                 )}
               </div>

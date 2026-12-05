@@ -77,7 +77,7 @@ const PLANS: PlanDef[] = [
     badge: "Populaire",
     popular: true,
     price: { monthly: 2500, yearly: 25000 },
-    commission: "3% par vente",
+    commission: "+2% dépôt · 10% retrait",
     Icon: Sparkles,
     features: [
       "Tout le plan Starter inclus",

@@ -52,6 +52,7 @@ import {
   getPatternStyle,
   PORTFOLIO_FONT_MAP,
   isHexDark,
+  isCssDark,
   downloadMediaFile,
 } from "@/lib/appearance";
 import type { Tables } from "@/lib/types";
@@ -269,12 +270,19 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
 
   const [uploadingBg, setUploadingBg] = useState(false);
   const [downloadingBg, setDownloadingBg] = useState(false);
+  const [previewCoverErr, setPreviewCoverErr] = useState(false);
+  const [previewAvatarErr, setPreviewAvatarErr] = useState(false);
   const bgInputRef = useRef<HTMLInputElement>(null);
 
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>([]);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [showSaveForm, setShowSaveForm] = useState(false);
+
+  useEffect(() => {
+    setPreviewCoverErr(false);
+    setPreviewAvatarErr(false);
+  }, [profile?.cover_url, profile?.avatar_url]);
 
   useEffect(() => {
     if (!profile) return;
@@ -285,7 +293,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
     setBgImageUrl((profile as any).background_image_url || "");
     setHideBranding(Boolean((profile as any).hide_branding));
     setConfig(parseAppearanceConfig(profile as any));
-  }, [profile?.id]);
+  }, [profile?.id, profile?.theme, profile?.background_color, profile?.appearance_config]);
 
   useEffect(() => {
     if (!user) return;
@@ -303,7 +311,11 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
     key: K,
     val: AppearanceConfig[K],
   ) => {
-    setConfig((prev) => ({ ...prev, [key]: val }));
+    setConfig((prev) => ({
+      ...prev,
+      [key]: val,
+      ...(key === "bg_gradient_id" ? { bg_css: "" } : {}),
+    }));
   };
 
   const handleSave = async () => {
@@ -321,6 +333,11 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
         hide_branding: hideBranding,
         appearance_config: config as unknown as Profile["appearance_config"],
       } as any);
+      try {
+        localStorage.setItem("avylink_realtime_ping", String(Date.now()));
+      } catch {
+        // ignore
+      }
       toast({ title: "Configuration de la page publiée" });
     } catch (err: any) {
       toast({
@@ -480,7 +497,8 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
   const isDarkPreview =
     (config.bg_mode === "theme" && selectedTheme === "dark") ||
     (config.bg_mode === "solid" && isHexDark(selectedBgColor)) ||
-    (config.bg_mode === "gradient" && Boolean(activeGradient?.isDark)) ||
+    (config.bg_mode === "gradient" &&
+      (config.bg_css ? isCssDark(config.bg_css) : Boolean(activeGradient?.isDark))) ||
     (config.bg_mode === "image" && Boolean(bgImageUrl));
 
   const previewBgStyle: React.CSSProperties = (() => {
@@ -493,10 +511,10 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
         backgroundPosition: "center",
       };
     }
-    if (config.bg_mode === "gradient" && activeGradient) {
+    if (config.bg_mode === "gradient" && (config.bg_css || activeGradient)) {
       return {
         ...base,
-        background: activeGradient.css,
+        background: config.bg_css || activeGradient?.css,
       };
     }
     if (config.bg_mode === "solid") {
@@ -517,12 +535,15 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
       ? getPatternStyle(config.bg_pattern_id, isDarkPreview)
       : {};
 
-  const activeCatalogTpl = TEMPLATES.find(
-    (t) =>
-      t.background_color === profile?.background_color &&
-      t.theme === profile?.theme &&
-      t.button_style === profile?.button_style,
-  );
+  const activeCatalogTpl = config.applied_template_id
+    ? TEMPLATES.find((t) => t.id === config.applied_template_id)
+    : TEMPLATES.find(
+        (t) =>
+          (t.background_color === profile?.background_color ||
+            t.preview.cardBg === profile?.background_color) &&
+          t.theme === profile?.theme &&
+          t.button_style === profile?.button_style,
+      );
 
   const avatarShapeClass =
     config.avatar_shape === "square"
@@ -551,11 +572,14 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
 
   const previewTextColor =
     config.text_color || (isDarkPreview ? "#F8FAFC" : "#0F172A");
-  const previewMutedColor = isDarkPreview ? "rgba(248,250,252,0.72)" : "#64748B";
+  const previewMutedColor =
+    config.subtitle_color ||
+    (isDarkPreview ? "rgba(248,250,252,0.72)" : "#64748B");
   const previewAccent = config.accent_color || "#0055D4";
 
   const cardSurfaceStyle: React.CSSProperties = {
     background:
+      config.card_bg ||
       config.card_color ||
       (config.card_surface_style === "glass"
         ? isDarkPreview
@@ -2100,14 +2124,23 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                           : "h-24"
                     }`}
                   >
-                    {profile?.cover_url ? (
+                    {profile?.cover_url && !previewCoverErr ? (
                       <img
                         src={profile.cover_url}
                         alt="Couverture"
+                        referrerPolicy="no-referrer"
+                        onError={() => setPreviewCoverErr(true)}
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-obsidian via-slate-800 to-light-primary/60" />
+                      <div
+                        className="w-full h-full"
+                        style={{
+                          background:
+                            config.cover_bg ||
+                            "linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0055D4 100%)",
+                        }}
+                      />
                     )}
                     {config.cover_overlay !== "none" && (
                       <div
@@ -2135,10 +2168,12 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                   }`}
                 >
                   <div className="relative">
-                    {profile?.avatar_url ? (
+                    {profile?.avatar_url && !previewAvatarErr ? (
                       <img
                         src={profile.avatar_url}
                         alt={profile.display_name || "Avatar"}
+                        referrerPolicy="no-referrer"
+                        onError={() => setPreviewAvatarErr(true)}
                         className={`${avatarSizeClass} ${avatarShapeClass} ${avatarBorderClass} object-cover shadow-md`}
                         style={
                           config.avatar_border === "accent"
@@ -2150,7 +2185,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                       <div
                         className={`${avatarSizeClass} ${avatarShapeClass} ${avatarBorderClass} text-white flex items-center justify-center font-display text-2xl shadow-md`}
                         style={{
-                          background: previewAccent,
+                          background: config.avatar_bg || previewAccent,
                           borderColor:
                             config.avatar_border === "accent"
                               ? previewAccent
@@ -2283,8 +2318,12 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         config.layout_style === "bento" || config.layout_style === "showcase_grid"
                           ? "col-span-2"
                           : ""
-                      } py-2.5 px-4 text-center font-label text-label-sm text-white ${currentBtnObj.cls}`}
-                      style={{ background: previewAccent }}
+                      } py-2.5 px-4 text-center font-label text-label-sm ${currentBtnObj.cls}`}
+                      style={{
+                        background: config.button_bg || previewAccent,
+                        color: config.button_text_color || "#ffffff",
+                        border: config.button_border || undefined,
+                      }}
                     >
                       Travailler ensemble
                     </div>

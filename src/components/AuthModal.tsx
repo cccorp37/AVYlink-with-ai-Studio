@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn, signUp, verifyCodeAndSignUp, sendVerificationCode, resetPassword } from "@/lib/auth";
+import { AvyLinkLogo } from "@/components/AvyLinkLogo";
 
 type Mode = "login" | "signup" | "verify" | "forgot";
 
@@ -169,14 +170,7 @@ const AuthModal = ({
       >
         {/* Logo */}
         <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-gutter-sm">
-            <div className="w-9 h-9 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center font-display text-headline-md">
-              A
-            </div>
-            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              AvyLink
-            </span>
-          </div>
+          <AvyLinkLogo size="md" showText />
           {mode === "verify" && (
             <button
               type="button"

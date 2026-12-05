@@ -45,12 +45,21 @@ export interface AppearanceConfig {
   // Couleurs & Arrière-plan
   bg_mode: BackgroundMode;
   bg_gradient_id: string;
+  bg_css?: string;
   bg_pattern_id: string;
   bg_image_overlay: number;
   bg_image_blur: number;
+  cover_bg?: string;
+  avatar_bg?: string;
   accent_color: string;
   card_color: string;
+  card_bg?: string;
   text_color: string;
+  subtitle_color?: string;
+  button_bg?: string;
+  button_text_color?: string;
+  button_border?: string;
+  applied_template_id?: string;
 
   // Cartes, Liens & Boutons
   card_surface_style: CardSurfaceStyle;
@@ -306,7 +315,7 @@ export function isHexDark(hex?: string | null): boolean {
           .split("")
           .map((c) => c + c)
           .join("")
-      : clean;
+      : clean.slice(0, 6);
   if (full.length !== 6) return false;
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);
@@ -314,6 +323,37 @@ export function isHexDark(hex?: string | null): boolean {
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return lum < 0.48;
+}
+
+export function isCssDark(css?: string | null): boolean {
+  if (!css) return false;
+  const trimmed = css.trim();
+  if (trimmed.startsWith("#")) return isHexDark(trimmed);
+
+  // Extract hex stops from linear-gradient(...) or CSS color expressions
+  const hexMatches = trimmed.match(/#[0-9a-fA-F]{3,8}/g);
+  if (hexMatches && hexMatches.length > 0) {
+    let darkCount = 0;
+    for (const h of hexMatches) {
+      if (isHexDark(h)) darkCount += 1;
+    }
+    return darkCount / hexMatches.length >= 0.5;
+  }
+
+  // Extract rgb/rgba values
+  const rgbMatches = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi);
+  if (rgbMatches && rgbMatches.length > 0) {
+    const m = rgbMatches[0].match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (m) {
+      const r = Number(m[1]);
+      const g = Number(m[2]);
+      const b = Number(m[3]);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return lum < 0.48;
+    }
+  }
+
+  return false;
 }
 
 export async function downloadMediaFile(

@@ -12,7 +12,6 @@ import {
   Calendar,
   BookOpen,
   FileArchive,
-  Download,
   QrCode,
   UserPlus,
   Clock,
@@ -40,6 +39,8 @@ import {
   ProfileShareQRModal,
   downloadVCard,
 } from "@/components/ProfileShareQRModal";
+import { AvyLinkLogo } from "@/components/AvyLinkLogo";
+import { computeDepositBreakdown } from "@/lib/fees";
 import {
   type AppearanceConfig,
   parseAppearanceConfig,
@@ -47,7 +48,7 @@ import {
   getPatternStyle,
   PORTFOLIO_FONT_MAP,
   isHexDark,
-  downloadMediaFile,
+  isCssDark,
 } from "@/lib/appearance";
 
 type ProfileLink = Tables<"profile_links">;
@@ -67,6 +68,7 @@ interface PageBlock {
 }
 
 type MobileTab = "all" | "links" | "shop" | "info";
+type BlockVerticalSize = "compact" | "normal" | "large" | "xl";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -125,15 +127,30 @@ function getBlockCategory(type: string): "links" | "shop" | "info" {
 
 // ─── Rich Link Blocks ─────────────────────────────────────────────────────────
 
-function YouTubeBlock({ link }: { link: ProfileLink }) {
+function YouTubeBlock({
+  link,
+  blockSize = "normal",
+}: {
+  link: ProfileLink;
+  blockSize?: BlockVerticalSize;
+}) {
   const videoId = extractYouTubeId(link.url);
   const [expanded, setExpanded] = useState(false);
-  if (!videoId) return <StandardLinkBlock link={link} />;
+  if (!videoId) return <StandardLinkBlock link={link} blockSize={blockSize} />;
+
+  const frameHeightCls =
+    blockSize === "compact"
+      ? "aspect-[21/9]"
+      : blockSize === "large"
+        ? "aspect-video min-h-[290px]"
+        : blockSize === "xl"
+          ? "aspect-video min-h-[380px]"
+          : "aspect-video";
 
   return (
     <article className="rounded-xl overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant">
       {expanded ? (
-        <div className="aspect-video">
+        <div className={frameHeightCls}>
           <iframe
             src={`https://www.youtube.com/embed/${videoId}?autoplay=1`}
             className="w-full h-full"
@@ -146,7 +163,7 @@ function YouTubeBlock({ link }: { link: ProfileLink }) {
       ) : (
         <button
           type="button"
-          className="relative w-full aspect-video group cursor-pointer block bg-obsidian"
+          className={`relative w-full ${frameHeightCls} group cursor-pointer block bg-obsidian`}
           onClick={() => setExpanded(true)}
         >
           <img
@@ -163,7 +180,7 @@ function YouTubeBlock({ link }: { link: ProfileLink }) {
               <Play className="w-5 h-5 fill-current ml-0.5" />
             </div>
           </div>
-          <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-obsidian/90 text-on-obsidian font-mono text-[10px] font-semibold">
+          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-obsidian/90 text-on-obsidian font-mono text-[10px] font-semibold">
             YouTube
           </span>
         </button>
@@ -196,15 +213,29 @@ function YouTubeBlock({ link }: { link: ProfileLink }) {
   );
 }
 
-function SpotifyBlock({ link }: { link: ProfileLink }) {
+function SpotifyBlock({
+  link,
+  blockSize = "normal",
+}: {
+  link: ProfileLink;
+  blockSize?: BlockVerticalSize;
+}) {
   const spotifyData = extractSpotifyData(link.url);
-  if (!spotifyData) return <StandardLinkBlock link={link} />;
+  if (!spotifyData) return <StandardLinkBlock link={link} blockSize={blockSize} />;
+  const embedH =
+    blockSize === "compact"
+      ? 80
+      : blockSize === "large"
+        ? 232
+        : blockSize === "xl"
+          ? 352
+          : 152;
   return (
     <div className="rounded-xl overflow-hidden border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
       <iframe
         src={`https://open.spotify.com/embed/${spotifyData.type}/${spotifyData.id}?utm_source=generator&theme=0`}
         width="100%"
-        height="152"
+        height={embedH}
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
         className="block"
@@ -221,7 +252,7 @@ function SpotifyBlock({ link }: { link: ProfileLink }) {
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="p-1.5 rounded-full hover:bg-light-surface-container-low transition-colors text-light-on-surface-variant"
+          className="p-1.5 rounded-lg hover:bg-light-surface-container-low transition-colors text-light-on-surface-variant"
           onClick={() => incrementClick(link.id)}
         >
           <ArrowUpRight className="w-4 h-4" />
@@ -231,16 +262,30 @@ function SpotifyBlock({ link }: { link: ProfileLink }) {
   );
 }
 
-function TikTokBlock({ link }: { link: ProfileLink }) {
+function TikTokBlock({
+  link,
+  blockSize = "normal",
+}: {
+  link: ProfileLink;
+  blockSize?: BlockVerticalSize;
+}) {
   const videoId = extractTikTokId(link.url);
-  if (!videoId) return <StandardLinkBlock link={link} />;
+  if (!videoId) return <StandardLinkBlock link={link} blockSize={blockSize} />;
+  const embedH =
+    blockSize === "compact"
+      ? 360
+      : blockSize === "large"
+        ? 620
+        : blockSize === "xl"
+          ? 740
+          : 520;
   return (
     <div className="rounded-xl overflow-hidden border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
       <div className="flex justify-center bg-obsidian/5 py-2">
         <iframe
           src={`https://www.tiktok.com/embed/v2/${videoId}`}
           className="w-full max-w-sm"
-          height="580"
+          height={embedH}
           allow="encrypted-media"
           loading="lazy"
           title={link.title}
@@ -257,7 +302,7 @@ function TikTokBlock({ link }: { link: ProfileLink }) {
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="p-1.5 rounded-full hover:bg-light-surface-container-low transition-colors text-light-on-surface-variant"
+          className="p-1.5 rounded-lg hover:bg-light-surface-container-low transition-colors text-light-on-surface-variant"
           onClick={() => incrementClick(link.id)}
         >
           <ArrowUpRight className="w-4 h-4" />
@@ -272,15 +317,25 @@ function StandardLinkBlock({
   btnClass = "rounded-xl",
   cardStyle,
   showSubtitles = true,
+  blockSize = "normal",
 }: {
   link: ProfileLink;
   btnClass?: string;
   cardStyle?: React.CSSProperties;
   showSubtitles?: boolean;
+  blockSize?: BlockVerticalSize;
 }) {
   const platform = link.icon || "website";
   const color = getPlatformColor(platform);
   const label = getPlatformLabel(platform);
+  const padCls =
+    blockSize === "compact"
+      ? "p-3"
+      : blockSize === "large"
+        ? "p-6 min-h-[88px]"
+        : blockSize === "xl"
+          ? "p-8 min-h-[120px]"
+          : "p-4";
   return (
     <a
       href={link.url}
@@ -289,7 +344,7 @@ function StandardLinkBlock({
       data-link-id={link.id}
       onClick={() => incrementClick(link.id)}
       style={cardStyle}
-      className={`flex items-center justify-between gap-3 p-4 border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-light-primary transition-all cursor-pointer group ${btnClass}`}
+      className={`flex items-center justify-between gap-3 ${padCls} border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-light-primary transition-all cursor-pointer group ${btnClass}`}
     >
       <div className="flex items-center gap-3.5 min-w-0">
         <div
@@ -378,9 +433,11 @@ function SocialIconsBlock({
 function ContactFormBlock({
   block,
   profilePlan,
+  blockSize = "normal",
 }: {
   block: PageBlock;
   profilePlan?: string;
+  blockSize?: BlockVerticalSize;
 }) {
   const includeMessage =
     ((block.content as Record<string, unknown>)?.includeMessage as boolean) ??
@@ -392,6 +449,14 @@ function ContactFormBlock({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const c = block.content as Record<string, unknown>;
+  const padCls =
+    blockSize === "compact"
+      ? "p-3.5 space-y-3"
+      : blockSize === "large"
+        ? "p-6 sm:p-7 space-y-5"
+        : blockSize === "xl"
+          ? "p-8 sm:p-9 space-y-6"
+          : "p-5 space-y-4";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -425,7 +490,7 @@ function ContactFormBlock({
   }
 
   return (
-    <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-5 space-y-4">
+    <div className={`rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant ${padCls}`}>
       <div>
         <h3 className="text-base font-semibold text-light-on-surface dark:text-dark-on-surface">
           {(c.formTitle as string) || block.title || "Envoyer un message"}
@@ -467,7 +532,7 @@ function ContactFormBlock({
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-2.5 px-5 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-sm font-semibold transition-colors disabled:opacity-70"
+          className="w-full py-2.5 px-5 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-sm font-semibold transition-colors disabled:opacity-70"
         >
           {submitting ? "Envoi en cours..." : "Envoyer la demande"}
         </button>
@@ -476,7 +541,13 @@ function ContactFormBlock({
   );
 }
 
-function CountdownBlock({ block }: { block: PageBlock }) {
+function CountdownBlock({
+  block,
+  blockSize = "normal",
+}: {
+  block: PageBlock;
+  blockSize?: BlockVerticalSize;
+}) {
   const c = block.content as Record<string, unknown>;
   const targetDateStr = (c.target_date as string) || "";
   const subtitle = (c.subtitle as string) || "";
@@ -504,8 +575,17 @@ function CountdownBlock({ block }: { block: PageBlock }) {
     return () => clearInterval(timer);
   }, [targetDateStr]);
 
+  const padCls =
+    blockSize === "compact"
+      ? "p-3.5 space-y-2.5"
+      : blockSize === "large"
+        ? "p-6 sm:p-7 space-y-4"
+        : blockSize === "xl"
+          ? "p-8 sm:p-9 space-y-5"
+          : "p-4 sm:p-5 space-y-3";
+
   return (
-    <div className="rounded-xl bg-obsidian text-on-obsidian p-4 sm:p-5 space-y-3">
+    <div className={`rounded-xl bg-obsidian text-on-obsidian ${padCls}`}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <Clock className="w-4 h-4 text-amber-accent shrink-0" />
@@ -513,7 +593,7 @@ function CountdownBlock({ block }: { block: PageBlock }) {
             {block.title || "Compte à rebours"}
           </p>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full bg-amber-accent text-on-amber-accent text-[10px] font-bold uppercase tracking-wide shrink-0">
+        <span className="px-2 py-0.5 rounded-md bg-amber-accent text-on-amber-accent font-mono text-[10px] font-bold uppercase tracking-wide shrink-0">
           {timeLeft.expired ? "Terminé" : "En cours"}
         </span>
       </div>
@@ -552,7 +632,13 @@ function CountdownBlock({ block }: { block: PageBlock }) {
   );
 }
 
-function TestimonialsBlock({ block }: { block: PageBlock }) {
+function TestimonialsBlock({
+  block,
+  blockSize = "normal",
+}: {
+  block: PageBlock;
+  blockSize?: BlockVerticalSize;
+}) {
   const c = block.content as Record<string, unknown>;
   const items =
     (c.items as Array<{
@@ -562,6 +648,15 @@ function TestimonialsBlock({ block }: { block: PageBlock }) {
       rating?: number;
     }>) || [];
   if (items.length === 0) return null;
+
+  const cardPad =
+    blockSize === "compact"
+      ? "p-3 space-y-2"
+      : blockSize === "large"
+        ? "p-6 space-y-3.5"
+        : blockSize === "xl"
+          ? "p-8 space-y-4"
+          : "p-4 space-y-2.5";
 
   return (
     <div className="space-y-3">
@@ -575,7 +670,7 @@ function TestimonialsBlock({ block }: { block: PageBlock }) {
         {items.map((item, idx) => (
           <article
             key={idx}
-            className="p-4 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant space-y-2.5"
+            className={`${cardPad} rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant`}
           >
             <div className="flex items-center gap-0.5 text-amber-accent">
               {Array.from({ length: item.rating || 5 }).map((_, s) => (
@@ -602,12 +697,27 @@ function TestimonialsBlock({ block }: { block: PageBlock }) {
   );
 }
 
-function FaqBlock({ block }: { block: PageBlock }) {
+function FaqBlock({
+  block,
+  blockSize = "normal",
+}: {
+  block: PageBlock;
+  blockSize?: BlockVerticalSize;
+}) {
   const c = block.content as Record<string, unknown>;
   const items =
     (c.items as Array<{ question: string; answer: string }>) || [];
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   if (items.length === 0) return null;
+
+  const btnPad =
+    blockSize === "compact"
+      ? "p-3"
+      : blockSize === "large"
+        ? "p-5"
+        : blockSize === "xl"
+          ? "p-6"
+          : "p-4";
 
   return (
     <div className="space-y-2.5">
@@ -628,7 +738,7 @@ function FaqBlock({ block }: { block: PageBlock }) {
               <button
                 type="button"
                 onClick={() => setOpenIdx(isOpen ? null : idx)}
-                className="w-full flex items-center justify-between gap-3 p-4 text-left text-sm font-semibold text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low/50 dark:hover:bg-dark-surface-container-low/50 transition-colors"
+                className={`w-full flex items-center justify-between gap-3 ${btnPad} text-left text-sm font-semibold text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low/50 dark:hover:bg-dark-surface-container-low/50 transition-colors`}
               >
                 <span>{item.question}</span>
                 <ChevronDown
@@ -653,9 +763,11 @@ function FaqBlock({ block }: { block: PageBlock }) {
 function TipJarBlock({
   block,
   onBuy,
+  blockSize = "normal",
 }: {
   block: PageBlock;
   onBuy?: (item: Record<string, unknown>) => void;
+  blockSize?: BlockVerticalSize;
 }) {
   const c = block.content as Record<string, unknown>;
   const presetAmounts = (c.amounts as number[]) || [500, 1000, 2500, 5000];
@@ -666,10 +778,19 @@ function TipJarBlock({
     (c.description as string) ||
     "Soutenez mes ressources directement via Orange Money ou MTN MoMo";
 
+  const padCls =
+    blockSize === "compact"
+      ? "p-3.5 space-y-2.5"
+      : blockSize === "large"
+        ? "p-6 sm:p-7 space-y-4"
+        : blockSize === "xl"
+          ? "p-8 sm:p-9 space-y-5"
+          : "p-4 sm:p-5 space-y-3.5";
+
   return (
     <div
       id="tip-jar-block"
-      className="rounded-xl bg-amber-soft border border-amber-accent/40 p-4 sm:p-5 space-y-3.5"
+      className={`rounded-xl bg-amber-soft border border-amber-accent/40 ${padCls}`}
     >
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -688,7 +809,7 @@ function TipJarBlock({
             key={amt}
             type="button"
             onClick={() => setSelectedAmount(amt)}
-            className={`py-2 px-2 rounded-full font-mono text-xs font-semibold transition-colors tabular-nums ${
+            className={`py-2 px-2 rounded-lg font-mono text-xs font-semibold transition-colors tabular-nums ${
               selectedAmount === amt
                 ? "bg-amber-accent text-on-amber-accent"
                 : "bg-light-surface-container-lowest border border-amber-accent/40 text-on-amber-accent hover:bg-amber-accent/20"
@@ -710,7 +831,7 @@ function TipJarBlock({
             item_type: "service",
           })
         }
-        className="w-full py-2.5 px-5 rounded-full bg-obsidian text-on-obsidian text-xs font-semibold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
+        className="w-full py-2.5 px-5 rounded-lg bg-obsidian text-on-obsidian text-xs font-semibold hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
       >
         <Heart className="w-3.5 h-3.5 text-rose-accent fill-rose-accent" />
         Soutenir {selectedAmount.toLocaleString("fr-FR")} FCFA
@@ -732,13 +853,22 @@ function PageBlockRenderer({
 }) {
   if (!block.is_active) return null;
   const c = block.content;
+  const blockSize = ((c.block_size as string) || "normal") as BlockVerticalSize;
 
   switch (block.type) {
     case "heading": {
       const headingText = (c.text as string) || block.title;
       if (!headingText && !c.subtitle) return null;
+      const headingPadCls =
+        blockSize === "compact"
+          ? "pt-1 pb-0.5"
+          : blockSize === "large"
+            ? "pt-5 pb-3"
+            : blockSize === "xl"
+              ? "pt-8 pb-5"
+              : "pt-2 pb-1";
       return (
-        <div className="pt-2 pb-1">
+        <div className={headingPadCls}>
           {headingText && (
             <h2 className="font-display text-2xl leading-tight">
               {headingText}
@@ -753,20 +883,39 @@ function PageBlockRenderer({
       );
     }
 
-    case "social_icons":
+    case "social_icons": {
+      const iconPadCls =
+        blockSize === "compact"
+          ? "py-0.5"
+          : blockSize === "large"
+            ? "py-4"
+            : blockSize === "xl"
+              ? "py-7"
+              : "py-1.5";
       return (
-        <SocialIconsBlock
-          content={c}
-          iconStyle={appearance?.social_icon_style}
-          accentColor={appearance?.accent_color || "#0055D4"}
-        />
+        <div className={iconPadCls}>
+          <SocialIconsBlock
+            content={c}
+            iconStyle={appearance?.social_icon_style}
+            accentColor={appearance?.accent_color || "#0055D4"}
+          />
+        </div>
       );
+    }
 
     case "divider": {
       const style = (c.style as string) || "solid";
+      const divMarginCls =
+        blockSize === "compact"
+          ? "my-1"
+          : blockSize === "large"
+            ? "my-6"
+            : blockSize === "xl"
+              ? "my-10"
+              : "my-3";
       return (
         <div
-          className={`my-1 border-t border-light-outline-variant/60 dark:border-dark-outline-variant ${
+          className={`${divMarginCls} border-t border-light-outline-variant/60 dark:border-dark-outline-variant ${
             style === "dashed"
               ? "border-dashed"
               : style === "dotted"
@@ -780,8 +929,16 @@ function PageBlockRenderer({
     case "text": {
       const bodyText = (c.text as string) || "";
       if (!bodyText && !block.title) return null;
+      const textPadCls =
+        blockSize === "compact"
+          ? "p-3"
+          : blockSize === "large"
+            ? "p-6 sm:p-7 min-h-[140px]"
+            : blockSize === "xl"
+              ? "p-8 sm:p-10 min-h-[220px]"
+              : "p-4 sm:p-5";
       return (
-        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4">
+        <div className={`rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant ${textPadCls}`}>
           {block.title && block.title !== bodyText && (
             <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface mb-1.5">
               {block.title}
@@ -795,7 +952,13 @@ function PageBlockRenderer({
     }
 
     case "form":
-      return <ContactFormBlock block={block} profilePlan={profilePlan} />;
+      return (
+        <ContactFormBlock
+          block={block}
+          profilePlan={profilePlan}
+          blockSize={blockSize}
+        />
+      );
 
     case "video": {
       const url = c.url as string;
@@ -808,10 +971,10 @@ function PageBlockRenderer({
         click_count: 0,
       } as ProfileLink;
       const ytId = extractYouTubeId(url);
-      if (ytId) return <YouTubeBlock link={fakeLink} />;
+      if (ytId) return <YouTubeBlock link={fakeLink} blockSize={blockSize} />;
       const tkId = extractTikTokId(url);
-      if (tkId) return <TikTokBlock link={fakeLink} />;
-      return <StandardLinkBlock link={fakeLink} />;
+      if (tkId) return <TikTokBlock link={fakeLink} blockSize={blockSize} />;
+      return <StandardLinkBlock link={fakeLink} blockSize={blockSize} />;
     }
 
     case "music":
@@ -827,16 +990,24 @@ function PageBlockRenderer({
         click_count: 0,
       } as ProfileLink;
       const spData = extractSpotifyData(url);
-      if (spData) return <SpotifyBlock link={fakeLink} />;
-      return <StandardLinkBlock link={fakeLink} />;
+      if (spData) return <SpotifyBlock link={fakeLink} blockSize={blockSize} />;
+      return <StandardLinkBlock link={fakeLink} blockSize={blockSize} />;
     }
 
     case "group": {
       const links = (c.links as Array<{ title: string; url: string }>) || [];
       const description = c.description as string;
       if (links.length === 0) return null;
+      const grpPadCls =
+        blockSize === "compact"
+          ? "p-3 space-y-2"
+          : blockSize === "large"
+            ? "p-6 space-y-4"
+            : blockSize === "xl"
+              ? "p-8 space-y-5"
+              : "p-4 space-y-3";
       return (
-        <div className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 space-y-3">
+        <div className={`rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant ${grpPadCls}`}>
           {block.title && (
             <p className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
               {block.title}
@@ -894,8 +1065,8 @@ function PageBlockRenderer({
         icon: "tiktok",
         click_count: 0,
       } as ProfileLink;
-      if (tkId) return <TikTokBlock link={fakeLink} />;
-      return <StandardLinkBlock link={fakeLink} />;
+      if (tkId) return <TikTokBlock link={fakeLink} blockSize={blockSize} />;
+      return <StandardLinkBlock link={fakeLink} blockSize={blockSize} />;
     }
 
     case "instagram": {
@@ -909,6 +1080,7 @@ function PageBlockRenderer({
       if (!url) return null;
       return (
         <StandardLinkBlock
+          blockSize={blockSize}
           link={
             {
               id: block.id,
@@ -935,12 +1107,20 @@ function PageBlockRenderer({
           : channelId
             ? `https://youtube.com/channel/${channelId}?sub_confirmation=1`
             : "https://youtube.com");
+      const ytPad =
+        blockSize === "compact"
+          ? "p-3"
+          : blockSize === "large"
+            ? "p-6 min-h-[96px]"
+            : blockSize === "xl"
+              ? "p-8 min-h-[132px]"
+              : "p-4";
       return (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-3.5 p-4 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-rose-accent/60 transition-colors group"
+          className={`flex items-center gap-3.5 ${ytPad} rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-rose-accent/60 transition-colors group`}
         >
           <div className="w-11 h-11 rounded-lg bg-rose-soft flex items-center justify-center shrink-0">
             <SocialIcon platform="youtube" size={22} />
@@ -953,7 +1133,7 @@ function PageBlockRenderer({
               Chaîne YouTube
             </p>
           </div>
-          <span className="px-3.5 py-1.5 rounded-full bg-rose-accent text-white text-xs font-semibold shrink-0">
+          <span className="px-3.5 py-1.5 rounded-lg bg-rose-accent text-white text-xs font-semibold shrink-0">
             S&apos;abonner
           </span>
         </a>
@@ -963,6 +1143,14 @@ function PageBlockRenderer({
     case "social_embed": {
       const url = c.url as string;
       if (!url) return null;
+      const embedH =
+        blockSize === "compact"
+          ? 340
+          : blockSize === "large"
+            ? 560
+            : blockSize === "xl"
+              ? 680
+              : 460;
       if (
         url.includes("instagram.com/p/") ||
         url.includes("instagram.com/reel/")
@@ -974,7 +1162,7 @@ function PageBlockRenderer({
               <iframe
                 src={`https://www.instagram.com/${match[1]}/${match[2]}/embed/`}
                 width="100%"
-                height="480"
+                height={embedH}
                 frameBorder="0"
                 scrolling="no"
                 loading="lazy"
@@ -995,6 +1183,7 @@ function PageBlockRenderer({
         if (tkId) {
           return (
             <TikTokBlock
+              blockSize={blockSize}
               link={
                 {
                   id: block.id,
@@ -1014,7 +1203,7 @@ function PageBlockRenderer({
             <iframe
               src={`https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(url)}&show_text=true&width=500`}
               width="100%"
-              height="400"
+              height={embedH}
               style={{ border: "none", overflow: "hidden" }}
               scrolling="no"
               frameBorder="0"
@@ -1033,6 +1222,7 @@ function PageBlockRenderer({
       }
       return (
         <StandardLinkBlock
+          blockSize={blockSize}
           link={
             {
               id: block.id,
@@ -1049,7 +1239,7 @@ function PageBlockRenderer({
     case "shop_item": {
       const itemType = (c.item_type as string) || "article";
       const price = (c.price as number) || 0;
-      const clientPrice = Math.round(price * 1.03);
+      const clientPrice = computeDepositBreakdown(price).totalToPay;
       const TypeIcon =
         itemType === "service"
           ? Briefcase
@@ -1076,34 +1266,52 @@ function PageBlockRenderer({
           : itemType === "formation_pack" || itemType === "heavy_digital"
             ? "Télécharger"
             : "Acheter";
+      const shopImgAspect =
+        blockSize === "compact"
+          ? "aspect-[21/9]"
+          : blockSize === "large"
+            ? "aspect-[4/3]"
+            : blockSize === "xl"
+              ? "aspect-[4/3] min-h-[300px]"
+              : "aspect-[16/10]";
+      const shopBodyPad =
+        blockSize === "compact"
+          ? "p-3.5 space-y-2.5"
+          : blockSize === "large"
+            ? "p-6 space-y-4"
+            : blockSize === "xl"
+              ? "p-7 space-y-5"
+              : "p-4 sm:p-5 space-y-3";
       return (
         <article className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden flex flex-col">
           {c.image_url ? (
-            <div className="aspect-[16/10] w-full bg-light-surface-container-low overflow-hidden">
+            <div className={`${shopImgAspect} w-full bg-light-surface-container-low overflow-hidden`}>
               <img
                 src={c.image_url as string}
                 alt={(c.name as string) || ""}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
-                onError={(e) =>
-                  ((e.target as HTMLImageElement).style.display = "none")
-                }
+                onError={(e) => {
+                  const parent = (e.target as HTMLImageElement).parentElement;
+                  if (parent) parent.style.display = "none";
+                }}
               />
             </div>
           ) : null}
-          <div className="p-4 sm:p-5 space-y-3 flex-1 flex flex-col justify-between">
+          <div className={`${shopBodyPad} flex-1 flex flex-col justify-between`}>
             <div className="space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-cobalt-soft text-light-primary">
-                    <TypeIcon className="w-3 h-3" /> {typeLabel}
-                  </span>
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <TypeIcon className="w-3.5 h-3.5 text-light-primary" />
+                  <span>{typeLabel}</span>
                   {c.file_size ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant">
-                      <Download className="w-3 h-3" /> {c.file_size as string}
-                    </span>
+                    <>
+                      <span>·</span>
+                      <span>{c.file_size as string}</span>
+                    </>
                   ) : null}
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-cobalt-soft text-light-primary font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                <span className="font-mono text-xs font-semibold tabular-nums text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                   {clientPrice.toLocaleString("fr-FR")} FCFA
                 </span>
               </div>
@@ -1144,7 +1352,7 @@ function PageBlockRenderer({
                   header_text: (c.header_text as string) || null,
                 })
               }
-              className="w-full py-2.5 px-4 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 px-4 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <ShoppingBag className="w-4 h-4" />
               {ctaLabel} — {clientPrice.toLocaleString("fr-FR")} FCFA
@@ -1155,13 +1363,13 @@ function PageBlockRenderer({
     }
 
     case "countdown":
-      return <CountdownBlock block={block} />;
+      return <CountdownBlock block={block} blockSize={blockSize} />;
 
     case "testimonials":
-      return <TestimonialsBlock block={block} />;
+      return <TestimonialsBlock block={block} blockSize={blockSize} />;
 
     case "faq":
-      return <FaqBlock block={block} />;
+      return <FaqBlock block={block} blockSize={blockSize} />;
 
     case "whatsapp_cta": {
       const phone = ((c.phone as string) || "").replace(/[^0-9]/g, "");
@@ -1174,12 +1382,20 @@ function PageBlockRenderer({
       const waHref = phone
         ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
         : `https://wa.me/?text=${encodeURIComponent(message)}`;
+      const waPad =
+        blockSize === "compact"
+          ? "p-3"
+          : blockSize === "large"
+            ? "p-6 min-h-[96px]"
+            : blockSize === "xl"
+              ? "p-8 min-h-[132px]"
+              : "p-4";
       return (
         <a
           href={waHref}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-between gap-3 p-4 rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-success transition-colors group"
+          className={`flex items-center justify-between gap-3 ${waPad} rounded-xl border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-success transition-colors group`}
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-success-soft text-success flex items-center justify-center shrink-0">
@@ -1200,7 +1416,9 @@ function PageBlockRenderer({
     }
 
     case "tip_jar":
-      return <TipJarBlock block={block} onBuy={onBuy} />;
+      return (
+        <TipJarBlock block={block} onBuy={onBuy} blockSize={blockSize} />
+      );
 
     default:
       return null;
@@ -1255,12 +1473,20 @@ const PublicProfile = () => {
   const [mediaPreview, setMediaPreview] = useState<{
     url: string;
     label: string;
-    filename: string;
   } | null>(null);
-  const [downloadingPreview, setDownloadingPreview] = useState(false);
+  const [coverImgErr, setCoverImgErr] = useState(false);
+  const [avatarImgErr, setAvatarImgErr] = useState(false);
 
   const recordedViewForIdRef = useRef<string | null>(null);
   const injectedPixelsKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setCoverImgErr(false);
+  }, [profile?.cover_url]);
+
+  useEffect(() => {
+    setAvatarImgErr(false);
+  }, [profile?.avatar_url]);
 
   useEffect(() => {
     if (!username) return;
@@ -1665,12 +1891,18 @@ const PublicProfile = () => {
   const isDarkTheme =
     profile.theme === "dark" ||
     profile.theme === "neon" ||
-    (cfg.bg_mode === "gradient" && Boolean(activeGradient?.isDark)) ||
+    (cfg.bg_mode === "gradient" &&
+      (cfg.bg_css ? isCssDark(cfg.bg_css) : Boolean(activeGradient?.isDark))) ||
     (cfg.bg_mode === "solid" && isHexDark(bgColor)) ||
     (cfg.bg_mode === "image" && Boolean(bgImage));
 
   const accentColor = cfg.accent_color || "#0055D4";
   const textColor = cfg.text_color || undefined;
+  const subtitleColor = cfg.subtitle_color || undefined;
+  const resolvedCoverBg =
+    cfg.cover_bg ||
+    "linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0055D4 100%)";
+  const resolvedAvatarBg = cfg.avatar_bg || accentColor;
 
   const patternCss =
     cfg.bg_pattern_id !== "none"
@@ -1687,8 +1919,8 @@ const PublicProfile = () => {
           backgroundPosition: "center",
           backgroundAttachment: "fixed",
         }
-      : cfg.bg_mode === "gradient" && activeGradient
-        ? { background: activeGradient.css }
+      : cfg.bg_mode === "gradient" && (cfg.bg_css || activeGradient)
+        ? { background: cfg.bg_css || activeGradient?.css }
         : cfg.bg_mode === "solid" && bgColor
           ? { backgroundColor: bgColor }
           : bgImage
@@ -1783,19 +2015,25 @@ const PublicProfile = () => {
         ? "text-4xl"
         : "text-3xl";
 
+  const resolvedCardBg = cfg.card_bg || cfg.card_color;
+  const isCardDark = resolvedCardBg ? isCssDark(resolvedCardBg) : isDarkTheme;
+  const cardTextColor =
+    cfg.text_color ||
+    (resolvedCardBg ? (isCardDark ? "#F8FAFC" : "#0F172A") : undefined);
+
   const cardSurfaceStyle: React.CSSProperties = {
-    ...(cfg.card_color ? { backgroundColor: cfg.card_color } : {}),
-    ...(cfg.text_color ? { color: cfg.text_color } : {}),
+    ...(resolvedCardBg ? { background: resolvedCardBg } : {}),
+    ...(cardTextColor ? { color: cardTextColor } : {}),
     ...(cfg.card_surface_style === "glass"
       ? {
-          backgroundColor: isDarkTheme
+          background: isCardDark
             ? "rgba(255,255,255,0.1)"
             : "rgba(255,255,255,0.72)",
           backdropFilter: "blur(12px)",
         }
       : cfg.card_surface_style === "outline" ||
           cfg.card_surface_style === "minimal"
-        ? { backgroundColor: "transparent" }
+        ? { background: "transparent" }
         : {}),
     ...(cfg.card_border_width === "none"
       ? { borderWidth: 0 }
@@ -1809,6 +2047,12 @@ const PublicProfile = () => {
         : cfg.card_shadow === "none"
           ? { boxShadow: "none" }
           : {}),
+  };
+
+  const primaryCtaStyle: React.CSSProperties = {
+    background: cfg.button_bg || accentColor,
+    color: cfg.button_text_color || "#ffffff",
+    ...(cfg.button_border ? { border: cfg.button_border } : {}),
   };
 
   const blockStoreIds = new Set(
@@ -1852,13 +2096,6 @@ const PublicProfile = () => {
       currency: "XAF",
       item_type: "service",
     });
-  };
-
-  const handleDownloadLightbox = async () => {
-    if (!mediaPreview) return;
-    setDownloadingPreview(true);
-    await downloadMediaFile(mediaPreview.url, mediaPreview.filename);
-    setDownloadingPreview(false);
   };
 
   const visibleBlocks = blocks.filter((b) => {
@@ -1984,23 +2221,26 @@ const PublicProfile = () => {
                   style={cardSurfaceStyle}
                 >
                   <div className="relative inline-block mx-auto">
-                    {profile.avatar_url ? (
+                    {profile.avatar_url && !avatarImgErr ? (
                       <button
                         type="button"
                         onClick={() =>
                           setMediaPreview({
                             url: profile.avatar_url!,
                             label: "Photo de profil",
-                            filename: `${profile.username}-avatar.jpg`,
                           })
                         }
                         className="block focus:outline-none"
-                        title="Voir ou télécharger la photo de profil"
+                        title="Voir la photo de profil"
                       >
                         <img
                           src={profile.avatar_url}
                           alt={profile.display_name || ""}
-                          className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover`}
+                          referrerPolicy="no-referrer"
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
+                          onError={() => setAvatarImgErr(true)}
+                          className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover select-none`}
                           style={
                             cfg.avatar_border === "accent"
                               ? { borderColor: accentColor }
@@ -2010,7 +2250,8 @@ const PublicProfile = () => {
                       </button>
                     ) : (
                       <div
-                        className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} bg-obsidian text-on-obsidian flex items-center justify-center text-2xl font-display`}
+                        className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} text-white flex items-center justify-center text-2xl font-display`}
+                        style={{ background: resolvedAvatarBg }}
                       >
                         {(profile.display_name ||
                           profile.username ||
@@ -2031,7 +2272,7 @@ const PublicProfile = () => {
                   </div>
                   {cfg.status_enabled && cfg.status_text && (
                     <div>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-[11px] font-medium">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-[11px] font-medium">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
                             cfg.status_tone === "busy"
@@ -2048,15 +2289,21 @@ const PublicProfile = () => {
                     </div>
                   )}
                   <div>
-                    <h1 className={`font-display ${headingScaleCls}`}>
+                    <h1 className={`font-display ${headingScaleCls} text-balance`}>
                       {profile.display_name || `@${profile.username}`}
                     </h1>
-                    <p className="font-mono text-xs opacity-70 mt-0.5">
+                    <p
+                      className="font-mono text-xs opacity-75 mt-0.5"
+                      style={subtitleColor ? { color: subtitleColor } : undefined}
+                    >
                       @{profile.username}
                     </p>
                   </div>
                   {profile.bio && (
-                    <p className="text-sm opacity-80 leading-relaxed">
+                    <p
+                      className="text-sm opacity-85 leading-relaxed"
+                      style={subtitleColor ? { color: subtitleColor } : undefined}
+                    >
                       {profile.bio}
                     </p>
                   )}
@@ -2067,36 +2314,27 @@ const PublicProfile = () => {
                 <div
                   className={`relative ${coverMobileHeightCls} w-full overflow-hidden bg-obsidian group`}
                 >
-                  {profile.cover_url ? (
-                    <>
-                      <img
-                        src={profile.cover_url}
-                        alt="Couverture"
-                        onClick={() =>
-                          setMediaPreview({
-                            url: profile.cover_url!,
-                            label: "Photo de couverture",
-                            filename: `${profile.username}-cover.jpg`,
-                          })
-                        }
-                        className="w-full h-full object-cover cursor-pointer"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadMediaFile(
-                            profile.cover_url!,
-                            `${profile.username}-cover.jpg`,
-                          )
-                        }
-                        aria-label="Télécharger la photo de couverture"
-                        className="absolute bottom-3 right-3 z-20 p-2 rounded-lg bg-obsidian/70 text-white hover:bg-obsidian transition-colors"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </button>
-                    </>
+                  {profile.cover_url && !coverImgErr ? (
+                    <img
+                      src={profile.cover_url}
+                      alt="Couverture"
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onError={() => setCoverImgErr(true)}
+                      onClick={() =>
+                        setMediaPreview({
+                          url: profile.cover_url!,
+                          label: "Photo de couverture",
+                        })
+                      }
+                      className="w-full h-full object-cover cursor-pointer select-none"
+                    />
                   ) : (
-                    <div className="w-full h-full bg-obsidian" />
+                    <div
+                      className="w-full h-full"
+                      style={{ background: resolvedCoverBg }}
+                    />
                   )}
                   {cfg.cover_overlay !== "none" && (
                     <div
@@ -2128,23 +2366,26 @@ const PublicProfile = () => {
                     }`}
                   >
                     <div className="relative shrink-0">
-                      {profile.avatar_url ? (
+                      {profile.avatar_url && !avatarImgErr ? (
                         <button
                           type="button"
                           onClick={() =>
                             setMediaPreview({
                               url: profile.avatar_url!,
                               label: "Photo de profil",
-                              filename: `${profile.username}-avatar.jpg`,
                             })
                           }
                           className="block focus:outline-none"
-                          title="Voir ou télécharger la photo de profil"
+                          title="Voir la photo de profil"
                         >
                           <img
                             src={profile.avatar_url}
                             alt={profile.display_name || ""}
-                            className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover bg-light-surface-container`}
+                            referrerPolicy="no-referrer"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onError={() => setAvatarImgErr(true)}
+                            className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover bg-light-surface-container select-none`}
                             style={
                               cfg.avatar_border === "accent"
                                 ? { borderColor: accentColor }
@@ -2154,7 +2395,8 @@ const PublicProfile = () => {
                         </button>
                       ) : (
                         <div
-                          className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} bg-obsidian text-on-obsidian flex items-center justify-center text-2xl font-display`}
+                          className={`${avatarMobileSizeCls} ${avatarShapeCls} ${avatarBorderCls} text-white flex items-center justify-center text-2xl font-display`}
+                          style={{ background: resolvedAvatarBg }}
                         >
                           {(profile.display_name ||
                             profile.username ||
@@ -2204,7 +2446,7 @@ const PublicProfile = () => {
                   >
                     {cfg.status_enabled && cfg.status_text && (
                       <div className="mb-1.5">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-container-low/90 dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-[11px] font-medium text-light-on-surface dark:text-dark-on-surface">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-light-surface-container-low/90 dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-[11px] font-medium text-light-on-surface dark:text-dark-on-surface">
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
                               cfg.status_tone === "busy"
@@ -2220,14 +2462,20 @@ const PublicProfile = () => {
                         </span>
                       </div>
                     )}
-                    <h1 className={`font-display ${headingScaleCls} leading-tight`}>
+                    <h1 className={`font-display ${headingScaleCls} leading-tight text-balance`}>
                       {profile.display_name || `@${profile.username}`}
                     </h1>
-                    <p className="font-mono text-xs opacity-70 mt-0.5">
+                    <p
+                      className="font-mono text-xs opacity-75 mt-0.5"
+                      style={subtitleColor ? { color: subtitleColor } : undefined}
+                    >
                       @{profile.username}
                     </p>
                     {profile.bio && (
-                      <p className="text-sm opacity-80 mt-2 leading-relaxed">
+                      <p
+                        className="text-sm opacity-85 mt-2 leading-relaxed"
+                        style={subtitleColor ? { color: subtitleColor } : undefined}
+                      >
                         {profile.bio}
                       </p>
                     )}
@@ -2244,8 +2492,8 @@ const PublicProfile = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => incrementClick(primaryLink.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-white text-xs sm:text-sm font-semibold truncate transition-opacity hover:opacity-90 ${btnClass}`}
-                  style={{ backgroundColor: accentColor }}
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold truncate transition-opacity hover:opacity-90 min-h-[44px] ${btnClass}`}
+                  style={primaryCtaStyle}
                 >
                   <span className="truncate">{primaryLink.title}</span>
                   <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
@@ -2254,8 +2502,8 @@ const PublicProfile = () => {
                 <button
                   type="button"
                   onClick={handleSupportClick}
-                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-white text-xs sm:text-sm font-semibold transition-opacity hover:opacity-90 ${btnClass}`}
-                  style={{ backgroundColor: accentColor }}
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold transition-opacity hover:opacity-90 min-h-[44px] ${btnClass}`}
+                  style={primaryCtaStyle}
                 >
                   <Heart className="w-3.5 h-3.5" />
                   Soutenir
@@ -2265,7 +2513,7 @@ const PublicProfile = () => {
                 <button
                   type="button"
                   onClick={handleSaveContact}
-                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs sm:text-sm font-semibold hover:bg-light-surface-container-low transition-colors ${btnClass}`}
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-xs sm:text-sm font-semibold hover:bg-light-surface-container-low transition-colors min-h-[44px] ${btnClass}`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Ajouter contact
@@ -2316,44 +2564,38 @@ const PublicProfile = () => {
             className="hidden lg:flex lg:col-span-4 lg:sticky lg:top-20 rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant overflow-hidden flex-col"
             style={cardSurfaceStyle}
           >
-            <div className={`${coverDesktopHeightCls} w-full bg-obsidian overflow-hidden relative group`}>
-              {profile.cover_url ? (
-                <>
+            {layoutStyle !== "minimal_card" && (
+              <div className={`${coverDesktopHeightCls} w-full bg-obsidian overflow-hidden relative group`}>
+                {profile.cover_url && !coverImgErr ? (
                   <img
                     src={profile.cover_url}
                     alt="Bannière"
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onError={() => setCoverImgErr(true)}
                     onClick={() =>
                       setMediaPreview({
                         url: profile.cover_url!,
                         label: "Photo de couverture",
-                        filename: `${profile.username}-cover.jpg`,
                       })
                     }
-                    className="w-full h-full object-cover cursor-pointer"
+                    className="w-full h-full object-cover cursor-pointer select-none"
                   />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadMediaFile(
-                        profile.cover_url!,
-                        `${profile.username}-cover.jpg`,
-                      )
-                    }
-                    aria-label="Télécharger la photo de couverture"
-                    title="Télécharger la couverture"
-                    className="absolute bottom-2.5 right-2.5 p-2 rounded-lg bg-obsidian/75 text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              ) : (
-                <div className="w-full h-full bg-obsidian" />
-              )}
-            </div>
+                ) : (
+                  <div
+                    className="w-full h-full"
+                    style={{ background: resolvedCoverBg }}
+                  />
+                )}
+              </div>
+            )}
 
             <div
               className={`p-6 ${
-                cfg.cover_height === "hidden" ? "pt-6" : "-mt-12"
+                cfg.cover_height === "hidden" || layoutStyle === "minimal_card"
+                  ? "pt-6"
+                  : "-mt-12"
               } flex flex-col gap-4 ${
                 avatarPos === "center"
                   ? "items-center text-center"
@@ -2363,23 +2605,26 @@ const PublicProfile = () => {
               }`}
             >
               <div className={`relative ${avatarDesktopSizeCls}`}>
-                {profile.avatar_url ? (
+                {profile.avatar_url && !avatarImgErr ? (
                   <button
                     type="button"
                     onClick={() =>
                       setMediaPreview({
                         url: profile.avatar_url!,
                         label: "Photo de profil",
-                        filename: `${profile.username}-avatar.jpg`,
                       })
                     }
                     className="block w-full h-full focus:outline-none"
-                    title="Voir ou télécharger la photo de profil"
+                    title="Voir la photo de profil"
                   >
                     <img
                       src={profile.avatar_url}
                       alt={profile.display_name || ""}
-                      className={`${avatarDesktopSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover`}
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      onError={() => setAvatarImgErr(true)}
+                      className={`${avatarDesktopSizeCls} ${avatarShapeCls} ${avatarBorderCls} object-cover select-none`}
                       style={
                         cfg.avatar_border === "accent"
                           ? { borderColor: accentColor }
@@ -2389,7 +2634,8 @@ const PublicProfile = () => {
                   </button>
                 ) : (
                   <div
-                    className={`${avatarDesktopSizeCls} ${avatarShapeCls} ${avatarBorderCls} bg-obsidian text-on-obsidian flex items-center justify-center text-3xl font-display`}
+                    className={`${avatarDesktopSizeCls} ${avatarShapeCls} ${avatarBorderCls} text-white flex items-center justify-center text-3xl font-display`}
+                    style={{ background: resolvedAvatarBg }}
                   >
                     {(profile.display_name ||
                       profile.username ||
@@ -2410,7 +2656,7 @@ const PublicProfile = () => {
               </div>
 
               {cfg.status_enabled && cfg.status_text && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-xs font-medium">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/60 text-xs font-medium">
                   <span
                     className={`w-2 h-2 rounded-full ${
                       cfg.status_tone === "busy"
@@ -2427,16 +2673,22 @@ const PublicProfile = () => {
               )}
 
               <div>
-                <h1 className={`font-display ${headingScaleCls} leading-tight`}>
+                <h1 className={`font-display ${headingScaleCls} leading-tight text-balance`}>
                   {profile.display_name || `@${profile.username}`}
                 </h1>
-                <p className="font-mono text-xs opacity-70 mt-1">
+                <p
+                  className="font-mono text-xs opacity-75 mt-1"
+                  style={subtitleColor ? { color: subtitleColor } : undefined}
+                >
                   @{profile.username}
                 </p>
               </div>
 
               {profile.bio && (
-                <p className="text-sm opacity-80 leading-relaxed">
+                <p
+                  className="text-sm opacity-85 leading-relaxed"
+                  style={subtitleColor ? { color: subtitleColor } : undefined}
+                >
                   {profile.bio}
                 </p>
               )}
@@ -2465,8 +2717,8 @@ const PublicProfile = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => incrementClick(primaryLink.id)}
-                    className={`w-full py-2.5 px-4 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-opacity hover:opacity-90 ${btnClass}`}
-                    style={{ backgroundColor: accentColor }}
+                    className={`w-full py-2.5 px-4 text-sm font-semibold flex items-center justify-center gap-2 transition-opacity hover:opacity-90 min-h-[44px] ${btnClass}`}
+                    style={primaryCtaStyle}
                   >
                     <span className="truncate">{primaryLink.title}</span>
                     <ArrowUpRight className="w-4 h-4 shrink-0" />
@@ -2475,8 +2727,8 @@ const PublicProfile = () => {
                   <button
                     type="button"
                     onClick={handleSaveContact}
-                    className={`w-full py-2.5 px-4 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-opacity hover:opacity-90 ${btnClass}`}
-                    style={{ backgroundColor: accentColor }}
+                    className={`w-full py-2.5 px-4 text-sm font-semibold flex items-center justify-center gap-2 transition-opacity hover:opacity-90 min-h-[44px] ${btnClass}`}
+                    style={primaryCtaStyle}
                   >
                     <UserPlus className="w-4 h-4" />
                     Ajouter aux contacts
@@ -2486,7 +2738,7 @@ const PublicProfile = () => {
                   <button
                     type="button"
                     onClick={() => setShowQRModal(true)}
-                    className={`w-full py-2.5 px-4 border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold flex items-center justify-center gap-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors ${btnClass}`}
+                    className={`w-full py-2.5 px-4 border border-light-outline-variant dark:border-dark-outline-variant text-xs font-semibold flex items-center justify-center gap-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors min-h-[40px] ${btnClass}`}
                   >
                     <QrCode className="w-3.5 h-3.5" />
                     QR Code &amp; Partage
@@ -2683,7 +2935,7 @@ const PublicProfile = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {standaloneStoreItems.map((item) => {
                     const price = Number(item.price || 0);
-                    const clientPrice = Math.round(price * 1.03);
+                    const clientPrice = computeDepositBreakdown(price).totalToPay;
                     const itemType = String(item.item_type || "article");
                     const typeIcon =
                       itemType === "service" ? (
@@ -2715,10 +2967,11 @@ const PublicProfile = () => {
                             <img
                               src={String(item.image_url)}
                               alt={String(item.name || "")}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                               onError={(e) => {
-                                (e.target as HTMLImageElement).style.display =
-                                  "none";
+                                const parent = (e.target as HTMLImageElement).parentElement;
+                                if (parent) parent.style.display = "none";
                               }}
                             />
                           </div>
@@ -2726,11 +2979,12 @@ const PublicProfile = () => {
 
                         <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                           <div className="space-y-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-0.5 rounded bg-cobalt-soft text-light-primary">
-                                {typeIcon} {typeLabel}
+                            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                {typeIcon}
+                                <span>{typeLabel}</span>
                               </span>
-                              <span className="px-2.5 py-0.5 rounded bg-cobalt-soft text-light-primary font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                              <span className="font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
                                 {clientPrice.toLocaleString("fr-FR")}{" "}
                                 {String(item.currency || "FCFA")}
                               </span>
@@ -2765,8 +3019,8 @@ const PublicProfile = () => {
                             type="button"
                             disabled={stock !== null && stock <= 0}
                             onClick={() => setSelectedItem(item)}
-                            className={`w-full py-2.5 px-4 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 disabled:opacity-50 ${btnClass}`}
-                            style={{ backgroundColor: accentColor }}
+                            className={`w-full py-2.5 px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-opacity hover:opacity-90 disabled:opacity-50 min-h-[40px] ${btnClass}`}
+                            style={primaryCtaStyle}
                           >
                             <ShoppingBag className="w-3.5 h-3.5" />
                             {itemType === "appointment"
@@ -2802,9 +3056,12 @@ const PublicProfile = () => {
         {/* Footer branding */}
         {!(profile as Record<string, unknown>)?.hide_branding && (
           <footer className={`max-w-md ${containerMaxWidth} w-full mx-auto px-4 lg:px-8 py-6 border-t border-light-outline-variant/50 dark:border-dark-outline-variant flex items-center justify-between text-xs`}>
-            <span className="font-mono opacity-75">
-              {cfg.custom_footer_text || "Propulsé par AvyLink"}
-            </span>
+            <div className="flex items-center gap-2">
+              <AvyLinkLogo size="xs" />
+              <span className="font-mono opacity-80">
+                {cfg.custom_footer_text || "Propulsé par AvyLink"}
+              </span>
+            </div>
             <Link
               to="/"
               className="font-semibold hover:underline"
@@ -2815,7 +3072,7 @@ const PublicProfile = () => {
           </footer>
         )}
 
-        {/* Avatar / Cover Lightbox & Working Download Modal */}
+        {/* Avatar / Cover View Lightbox (download disabled to protect owner media) */}
         {mediaPreview && (
           <div
             className="fixed inset-0 z-50 bg-obsidian/80 backdrop-blur-xs flex items-center justify-center p-4"
@@ -2842,29 +3099,18 @@ const PublicProfile = () => {
                 <img
                   src={mediaPreview.url}
                   alt={mediaPreview.label}
-                  className="max-h-[60vh] w-auto object-contain rounded-lg"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  className="max-h-[60vh] w-auto object-contain rounded-lg select-none"
                 />
               </div>
               <div className="px-4 py-3 flex items-center justify-end gap-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant">
                 <button
                   type="button"
                   onClick={() => setMediaPreview(null)}
-                  className="px-4 py-2 rounded-lg border border-light-outline-variant text-xs font-semibold text-light-on-surface dark:text-dark-on-surface"
+                  className="px-4 py-2 rounded-lg border border-light-outline-variant text-xs font-semibold text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low transition-colors"
                 >
                   Fermer
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadLightbox}
-                  disabled={downloadingPreview}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-light-primary text-light-on-primary text-xs font-semibold hover:bg-light-primary-container transition-colors"
-                >
-                  {downloadingPreview ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5" />
-                  )}
-                  <span>Télécharger</span>
                 </button>
               </div>
             </div>

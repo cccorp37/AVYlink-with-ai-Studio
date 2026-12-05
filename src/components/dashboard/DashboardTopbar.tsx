@@ -12,7 +12,7 @@ import {
   LogOut,
   ChevronDown,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import type { Tables } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -50,6 +50,11 @@ export function DashboardTopbar({ profile, title }: Props) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [readIds, setReadIds] = useState<number[]>([]);
+  const [avatarErr, setAvatarErr] = useState(false);
+
+  useEffect(() => {
+    setAvatarErr(false);
+  }, [profile?.avatar_url]);
 
   const isOverview = location.pathname === "/dashboard";
   const firstName =
@@ -225,10 +230,12 @@ export function DashboardTopbar({ profile, title }: Props) {
             className="inline-flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:border-light-primary transition-colors"
           >
             <div className="w-7 h-7 rounded-md overflow-hidden shrink-0 flex items-center justify-center bg-obsidian text-on-obsidian text-xs font-semibold">
-              {profile?.avatar_url ? (
+              {profile?.avatar_url && !avatarErr ? (
                 <img
                   src={profile.avatar_url}
                   alt={profile.display_name || "Profil"}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarErr(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (

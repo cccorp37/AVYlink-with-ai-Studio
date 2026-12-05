@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   Crown,
@@ -23,7 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import SocialIcon from "@/components/SocialIcon";
 import { StudioTabs } from "@/components/dashboard/StudioTabs";
-import { DEFAULT_APPEARANCE_CONFIG } from "@/lib/appearance";
+import { DEFAULT_APPEARANCE_CONFIG, isCssDark } from "@/lib/appearance";
 import type { Tables } from "@/lib/types";
 
 type Profile = Tables<"profiles">;
@@ -1290,7 +1291,16 @@ function TemplateCard({
       initial="hidden"
       animate="visible"
       layout
-      className="relative rounded-xl overflow-hidden border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest cursor-pointer group flex flex-col justify-between transition-shadow hover:shadow-md"
+      onClick={onPreview}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPreview();
+        }
+      }}
+      className="relative rounded-xl overflow-hidden border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest cursor-pointer group flex flex-col justify-between transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-light-primary"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       whileHover={{ y: -2 }}
@@ -1712,60 +1722,70 @@ function TemplateCard({
             </span>
           ))}
         </div>
-        <div className="flex gap-1.5 pt-1 md:hidden">
+        <div className="flex gap-1.5 pt-1">
           <button
             type="button"
-            onClick={onPreview}
-            className="flex-1 py-1.5 rounded-lg border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-[11px]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPreview();
+            }}
+            className="flex-1 py-1.5 px-2 rounded-lg border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-light-primary text-light-on-surface dark:text-dark-on-surface font-label text-[11px] flex items-center justify-center gap-1 transition-colors"
           >
+            <Eye className="w-3 h-3" />
             Aperçu
           </button>
           <button
             type="button"
-            onClick={onUse}
+            onClick={(e) => {
+              e.stopPropagation();
+              onUse();
+            }}
             disabled={applying}
-            className="flex-1 py-1.5 rounded-lg bg-obsidian text-on-obsidian font-label text-[11px]"
+            className="flex-1 py-1.5 px-2 rounded-lg bg-obsidian hover:bg-light-primary text-on-obsidian font-label text-[11px] flex items-center justify-center gap-1 transition-colors disabled:opacity-60"
           >
+            {applying ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
             Appliquer
           </button>
         </div>
       </div>
 
-      {/* Hover / Tap overlay */}
+      {/* Hover overlay on desktop */}
       <AnimatePresence>
         {hovered && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="hidden md:flex absolute inset-0 z-30 bg-obsidian/70 backdrop-blur-[3px] flex-col items-center justify-center gap-2.5 p-3"
+            transition={{ duration: 0.16 }}
+            onClick={onPreview}
+            className="hidden md:flex absolute inset-x-0 top-0 bottom-[106px] z-30 bg-obsidian/65 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 p-3"
           >
-            <motion.button
-              initial={{ scale: 0.94, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              onClick={onPreview}
-              className="w-full max-w-[160px] py-2 bg-light-surface-container-lowest text-obsidian rounded-lg font-label text-label-sm shadow-lg hover:bg-cobalt-soft hover:text-light-primary transition-colors flex items-center justify-center gap-1.5"
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPreview();
+              }}
+              className="w-full max-w-[164px] py-2 bg-light-surface-container-lowest text-obsidian rounded-lg font-label text-label-sm shadow-lg hover:bg-cobalt-soft hover:text-light-primary transition-colors flex items-center justify-center gap-1.5"
             >
-              <Eye className="w-3.5 h-3.5" /> Aperçu riche
-            </motion.button>
-            <motion.button
-              initial={{ scale: 0.94, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              transition={{ delay: 0.04 }}
-              onClick={onUse}
+              <Eye className="w-3.5 h-3.5" /> Aperçu complet
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUse();
+              }}
               disabled={applying}
-              className="w-full max-w-[160px] py-2 bg-light-primary text-light-on-primary rounded-lg font-label text-label-sm shadow-lg hover:bg-light-primary-container transition-colors flex items-center justify-center gap-1.5"
+              className="w-full max-w-[164px] py-2 bg-light-primary text-light-on-primary rounded-lg font-label text-label-sm shadow-lg hover:bg-light-primary-container transition-colors flex items-center justify-center gap-1.5"
             >
               {applying ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Check className="w-3.5 h-3.5" />
               )}
-              {applying ? "..." : "Appliquer"}
-            </motion.button>
+              {applying ? "Application..." : "Appliquer"}
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1805,25 +1825,35 @@ function TemplatePreviewModal({
         ? { fontFamily: "JetBrains Mono, monospace" }
         : { fontFamily: "Inter, sans-serif" };
 
-  return (
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const modalNode = (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto"
       onClick={onClose}
     >
       <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
+        initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 300, damping: 28 }}
+        exit={{ scale: 0.95, opacity: 0 }}
+        transition={{ duration: 0.18 }}
         className="relative w-full max-w-[400px] flex flex-col items-center my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <button
+          type="button"
           onClick={onClose}
-          className="absolute -top-2 -right-2 z-50 w-9 h-9 rounded-full bg-background border border-border shadow-lg flex items-center justify-center hover:bg-destructive hover:text-destructive-foreground transition-colors"
+          aria-label="Fermer l'aperçu"
+          className="absolute -top-2 -right-2 z-50 w-9 h-9 rounded-full bg-light-surface-container-lowest text-obsidian border border-light-outline-variant shadow-lg flex items-center justify-center hover:bg-rose-accent hover:text-white transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -2043,6 +2073,7 @@ function TemplatePreviewModal({
         {/* Action buttons below phone */}
         <div className="flex flex-col sm:flex-row gap-2.5 mt-4 w-full">
           <button
+            type="button"
             onClick={onUse}
             disabled={applying}
             className="flex-1 py-2.5 px-4 bg-light-surface-container-lowest text-obsidian rounded-lg font-label text-label-sm shadow-lg border border-light-outline-variant hover:border-light-primary transition-all flex items-center justify-center gap-1.5"
@@ -2051,6 +2082,7 @@ function TemplatePreviewModal({
             Appliquer le style seul
           </button>
           <button
+            type="button"
             onClick={onUseWithBlocks}
             disabled={applying}
             className="flex-1 py-2.5 px-4 bg-light-primary text-light-on-primary rounded-lg font-label text-label-sm shadow-lg hover:bg-light-primary-container transition-all flex items-center justify-center gap-1.5"
@@ -2066,6 +2098,9 @@ function TemplatePreviewModal({
       </motion.div>
     </motion.div>
   );
+
+  if (typeof document === "undefined") return modalNode;
+  return createPortal(modalNode, document.body);
 }
 
 // === Main Component ===
@@ -2100,21 +2135,46 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
     setApplyingId(tpl.id);
     try {
       const layoutStyle = getTemplateLayoutStyle(tpl);
+      const p = tpl.preview;
+      const previewHasGradientBg = p.cardBg.includes("gradient");
+      const previewIsDark = isCssDark(p.cardBg);
+      const primaryBtn = p.buttons[0];
+
+      // Harmonize page canvas background with the exact template preview cardBg so applied page == preview
+      const resolvedBgColor = !previewHasGradientBg && p.cardBg.startsWith("#")
+        ? p.cardBg
+        : tpl.background_color;
+
+      const resolvedCardColor = previewIsDark
+        ? "rgba(255,255,255,0.07)"
+        : "#ffffff";
+
       const appearanceConfig = {
         ...DEFAULT_APPEARANCE_CONFIG,
+        applied_template_id: tpl.id,
         layout_style: layoutStyle,
-        bg_mode: "solid" as const,
+        cover_height: layoutStyle === "hero_cover" ? ("tall" as const) : ("standard" as const),
+        avatar_shape: layoutStyle === "minimal_card" ? ("rounded" as const) : ("circle" as const),
+        bg_mode: previewHasGradientBg ? ("gradient" as const) : ("solid" as const),
+        bg_css: previewHasGradientBg ? p.cardBg : "",
         bg_pattern_id: "none" as const,
-        accent_color: tpl.preview.accentColor || "#0055D4",
-        card_color: "",
-        text_color: "",
-        header_alignment: "center" as const,
+        cover_bg: p.coverBg,
+        avatar_bg: p.avatarBg,
+        accent_color: p.accentColor || "#0055D4",
+        card_color: resolvedCardColor,
+        card_bg: resolvedCardColor,
+        text_color: p.textColor || "",
+        subtitle_color: p.subtitleColor || "",
+        button_bg: primaryBtn?.bg || p.accentColor || "#0055D4",
+        button_text_color: primaryBtn?.textColor || "#ffffff",
+        button_border: primaryBtn?.border || "",
+        header_alignment: layoutStyle === "hero_cover" ? ("left" as const) : ("center" as const),
       };
       const updates: Record<string, unknown> = {
         theme: tpl.theme,
         button_style: tpl.button_style,
         font_style: tpl.font_style,
-        background_color: tpl.background_color,
+        background_color: resolvedBgColor,
         layout_style: layoutStyle,
         appearance_config: appearanceConfig,
       };
@@ -2143,13 +2203,19 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
         }
       }
 
+      try {
+        localStorage.setItem("avylink_realtime_ping", String(Date.now()));
+      } catch {
+        // ignore storage errors
+      }
+
       toast({
         title: includeStarterBlocks
           ? `Modèle « ${tpl.name} » et blocs installés`
           : `Modèle « ${tpl.name} » appliqué`,
         description: includeStarterBlocks
           ? "La disposition et les blocs interactifs ont été ajoutés à votre page."
-          : "Le thème, la disposition et les couleurs ont été mis à jour.",
+          : "Le thème, la disposition et les couleurs exactes ont été appliqués à votre portfolio.",
       });
       setPreviewTpl(null);
     } catch {
@@ -2189,33 +2255,39 @@ export default function DashboardTemplates({ profile, onUpdate }: Props) {
         </div>
 
         {/* Active template info */}
-        {profile?.background_color &&
-          (() => {
-            const active = TEMPLATES.find(
-              (t) =>
-                t.background_color === profile.background_color &&
-                t.theme === profile.theme &&
-                t.button_style === profile.button_style,
-            );
-            if (!active) return null;
-            return (
-              <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-lg border border-light-primary/30 bg-cobalt-soft/40 dark:bg-dark-surface-container-low">
-                <div
-                  className="w-7 h-7 rounded-md shrink-0 border border-light-outline-variant/40"
-                  style={{ background: active.preview.coverBg }}
-                />
-                <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                  Modèle actif :{" "}
-                  <span className="text-light-primary dark:text-dark-primary font-semibold">
-                    {active.name}
-                  </span>{" "}
-                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    ({active.category})
-                  </span>
-                </p>
-              </div>
-            );
-          })()}
+        {(() => {
+          const appliedId = (profile?.appearance_config as Record<string, any> | undefined)
+            ?.applied_template_id;
+          const active = appliedId
+            ? TEMPLATES.find((t) => t.id === appliedId)
+            : profile?.background_color
+              ? TEMPLATES.find(
+                  (t) =>
+                    (t.background_color === profile.background_color ||
+                      t.preview.cardBg === profile.background_color) &&
+                    t.theme === profile.theme &&
+                    t.button_style === profile.button_style,
+                )
+              : null;
+          if (!active) return null;
+          return (
+            <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-lg border border-light-primary/30 bg-cobalt-soft/40 dark:bg-dark-surface-container-low">
+              <div
+                className="w-7 h-7 rounded-md shrink-0 border border-light-outline-variant/40"
+                style={{ background: active.preview.coverBg }}
+              />
+              <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                Modèle actif :{" "}
+                <span className="text-light-primary dark:text-dark-primary font-semibold">
+                  {active.name}
+                </span>{" "}
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  ({active.category})
+                </span>
+              </p>
+            </div>
+          );
+        })()}
 
         <div className="relative">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant dark:text-dark-on-surface-variant" />

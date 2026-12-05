@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { Tables } from "@/lib/types";
 import { useLanguage } from "@/hooks/useLanguage";
+import { applyAppPalette, setStoredAppPalette } from "@/lib/appPalette";
 
 // Sub-pages
 import DashboardOverview from "./dashboard/DashboardOverview";
@@ -71,18 +72,14 @@ const getPageTitles = (t: (k: string) => string): Record<string, string> => ({
 
 const ease = [0.22, 1, 0.36, 1] as const;
 const pageVariants = {
-  initial: { opacity: 0, x: 20, filter: "blur(4px)" },
+  initial: { opacity: 0 },
   animate: {
     opacity: 1,
-    x: 0,
-    filter: "blur(0px)",
-    transition: { duration: 0.35, ease },
+    transition: { duration: 0.22, ease },
   },
   exit: {
     opacity: 0,
-    x: -20,
-    filter: "blur(4px)",
-    transition: { duration: 0.2, ease },
+    transition: { duration: 0.14, ease },
   },
 };
 
@@ -194,6 +191,14 @@ const Dashboard = () => {
     };
     loadProfiles();
   }, [user]);
+
+  useEffect(() => {
+    const savedPalette = profile?.app_palette;
+    if (savedPalette) {
+      applyAppPalette(savedPalette);
+      setStoredAppPalette(savedPalette);
+    }
+  }, [profile?.app_palette]);
 
   const switchProfile = (p: Profile) => {
     setActiveProfileId(p.id);

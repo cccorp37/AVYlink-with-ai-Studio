@@ -35,6 +35,14 @@ import { useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { useLanguage } from "@/hooks/useLanguage";
 import type { Tables } from "@/lib/types";
+import {
+  APP_PALETTES,
+  DEFAULT_APP_PALETTE_ID,
+  applyAppPalette,
+  getStoredAppPalette,
+  resolveAppPalette,
+  setStoredAppPalette,
+} from "@/lib/appPalette";
 import DashboardAdvancedSettings from "./DashboardAdvancedSettings";
 import DashboardFormMessages from "./DashboardFormMessages";
 
@@ -75,13 +83,48 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
     ((profile as Record<string, unknown> | null)?.custom_domain as string) || "",
   );
   const [savingDomain, setSavingDomain] = useState(false);
+  const [appPalette, setAppPalette] = useState<string>(
+    () => profile?.app_palette || getStoredAppPalette(),
+  );
+  const [customHex, setCustomHex] = useState<string>(() => {
+    const initial = profile?.app_palette || getStoredAppPalette();
+    return initial.startsWith("custom:")
+      ? initial.slice(7)
+      : resolveAppPalette(initial).primaryHex;
+  });
+  const [savingPalette, setSavingPalette] = useState(false);
 
   useEffect(() => {
     setCustomDomain(
       ((profile as Record<string, unknown> | null)?.custom_domain as string) ||
         "",
     );
+    if (profile?.app_palette) {
+      setAppPalette(profile.app_palette);
+      setCustomHex(resolveAppPalette(profile.app_palette).primaryHex);
+    }
   }, [profile]);
+
+  const handleSelectPalette = async (paletteValue: string, label?: string) => {
+    setAppPalette(paletteValue);
+    const resolved = applyAppPalette(paletteValue);
+    setStoredAppPalette(paletteValue);
+    setCustomHex(resolved.primaryHex);
+
+    if (profile) {
+      setSavingPalette(true);
+      try {
+        await onUpdate({ app_palette: paletteValue } as Partial<Profile>);
+      } finally {
+        setSavingPalette(false);
+      }
+    }
+
+    toast({
+      title: `Palette « ${label || resolved.name} » activée`,
+      description: "La couleur principale de l'application a été mise à jour.",
+    });
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -543,6 +586,105 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="p-3.5 sm:p-4 space-y-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs sm:text-sm font-medium text-light-on-surface dark:text-dark-on-surface">
+                  Palette de couleur principale
+                </p>
+                <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  Modifie la couleur d&apos;accentuation de toute l&apos;interface (boutons, onglets et menus)
+                </p>
+              </div>
+              {appPalette !== DEFAULT_APP_PALETTE_ID && (
+                <button
+                  type="button"
+                  disabled={savingPalette}
+                  onClick={() =>
+                    handleSelectPalette(DEFAULT_APP_PALETTE_ID, "Cobalt Exécutif")
+                  }
+                  className="text-[11px] font-medium text-light-primary dark:text-dark-primary hover:underline shrink-0"
+                >
+                  Réinitialiser
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {APP_PALETTES.map((pal) => {
+                const isSelected = appPalette === pal.id;
+                return (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    disabled={savingPalette}
+                    onClick={() => handleSelectPalette(pal.id, pal.name)}
+                    className={`group relative p-2.5 rounded-lg border text-left transition-all ${
+                      isSelected
+                        ? "border-light-primary dark:border-dark-primary bg-cobalt-soft/50 dark:bg-dark-primary/15"
+                        : "border-light-outline-variant/80 dark:border-dark-outline-variant hover:border-light-primary/60 bg-light-surface-container-low/50 dark:bg-dark-surface-container-low"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 mb-2">
+                      <div className="flex items-center -space-x-1">
+                        <span
+                          className="w-5 h-5 rounded-md border border-white/80 dark:border-obsidian shadow-xs"
+                          style={{ backgroundColor: pal.primaryHex }}
+                        />
+                        <span
+                          className="w-3.5 h-3.5 rounded-md border border-white/80 dark:border-obsidian"
+                          style={{ backgroundColor: pal.softHex }}
+                        />
+                      </div>
+                      {isSelected && (
+                        <span className="w-4 h-4 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
+                      {pal.name}
+                    </p>
+                    <p className="text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                      {pal.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-light-outline-variant/50 dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <label
+                  htmlFor="custom-app-palette-color"
+                  className="text-xs font-medium text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Couleur personnalisée
+                </label>
+                <input
+                  id="custom-app-palette-color"
+                  type="color"
+                  value={customHex}
+                  onChange={(e) => setCustomHex(e.target.value.toUpperCase())}
+                  className="w-8 h-8 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-transparent cursor-pointer p-0.5"
+                />
+                <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {customHex}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={savingPalette}
+                onClick={() =>
+                  handleSelectPalette(`custom:${customHex}`, `Personnalisée (${customHex})`)
+                }
+                className="px-3 py-1.5 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-medium transition-colors disabled:opacity-60"
+              >
+                Appliquer cette couleur
+              </button>
             </div>
           </div>
         </div>

@@ -90,6 +90,7 @@ export function MobileBottomNav({
   const [showSwitcher, setShowSwitcher] = useState(false);
   const [showMenuDrawer, setShowMenuDrawer] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [avatarErr, setAvatarErr] = useState(false);
   const { toast } = useToast();
   const currentPlan = activeProfile?.plan || "free";
   const isPaid = currentPlan !== "free";
@@ -238,10 +239,12 @@ export function MobileBottomNav({
                   className="flex items-center justify-between p-2.5 rounded-lg bg-obsidian text-on-obsidian shrink-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {activeProfile.avatar_url ? (
+                    {activeProfile.avatar_url && !avatarErr ? (
                       <img
                         src={activeProfile.avatar_url}
                         alt=""
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarErr(true)}
                         className="w-8 h-8 rounded-md object-cover border border-white/20"
                       />
                     ) : (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -67,9 +67,73 @@ export function PaymentModal({
   const [phone, setPhone] = useState("");
   const [country, setCountry] = useState("CM");
   const [errorMsg, setErrorMsg] = useState("");
+  const [statusHint, setStatusHint] = useState(
+    "Confirmez le paiement sur votre téléphone avec votre code PIN Mobile Money.",
+  );
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    cancelledRef.current = !open;
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, [open]);
+
+  const finalizeSuccess = async () => {
+    if (cancelledRef.current) return;
+    if (type === "subscription" && metadata?.profile_id && metadata?.plan) {
+      try {
+        await supabase
+          .from("profiles")
+          .update({ plan: metadata.plan as string })
+          .eq("id", metadata.profile_id as string);
+      } catch (_) {}
+    }
+    setStep("success");
+    setTimeout(() => {
+      if (!cancelledRef.current) {
+        onSuccess();
+        onClose();
+        setStep("form");
+        setPhone("");
+      }
+    }, 2000);
+  };
+
+  const pollStatus = async (reference: string) => {
+    const maxAttempts = 28;
+    for (let i = 0; i < maxAttempts; i++) {
+      if (cancelledRef.current) return;
+      await new Promise((r) => setTimeout(r, 3000));
+      if (cancelledRef.current) return;
+
+      const { data, error } = await supabase.functions.invoke("mesomb-status", {
+        body: { reference },
+      });
+      if (error) continue;
+      if (data?.status === "success" || (data?.success && !data?.pending)) {
+        await finalizeSuccess();
+        return;
+      }
+      if (data?.status === "failed" || data?.success === false) {
+        if (!cancelledRef.current) {
+          setErrorMsg(data?.error || "La transaction a été annulée ou refusée.");
+          setStep("error");
+        }
+        return;
+      }
+    }
+
+    if (!cancelledRef.current) {
+      setErrorMsg(
+        "Délai d'attente dépassé. Vérifiez votre téléphone ou votre historique de transactions.",
+      );
+      setStep("error");
+    }
+  };
 
   const handlePay = async () => {
-    if (!phone || phone.length < 9) {
+    if (!phone || phone.length < 8) {
       toast({
         title: "Numéro invalide",
         description: "Entrez un numéro valide",
@@ -78,42 +142,39 @@ export function PaymentModal({
       return;
     }
 
+    cancelledRef.current = false;
+    setStatusHint("Envoi de la notification USSD Mobile Money...");
     setStep("processing");
     try {
       const { data, error } = await supabase.functions.invoke(
         "mesomb-collect",
         {
-          body: { 
-            amount, 
-            service, 
-            phone, 
-            country, 
-            currency, 
-            type, 
+          body: {
+            amount,
+            service,
+            phone,
+            country,
+            currency,
+            type,
             metadata,
-            userId: auth.currentUser?.uid 
+            userId: auth.currentUser?.uid,
           },
         },
       );
 
       if (error) throw error;
 
+      if (data?.pending && data?.reference) {
+        setStatusHint(
+          data.message ||
+            "Confirmez le paiement sur votre téléphone avec votre code PIN Mobile Money.",
+        );
+        await pollStatus(data.reference);
+        return;
+      }
+
       if (data?.success) {
-        if (type === "subscription" && metadata?.profile_id && metadata?.plan) {
-          try {
-            await supabase
-              .from("profiles")
-              .update({ plan: metadata.plan as string })
-              .eq("id", metadata.profile_id as string);
-          } catch (_) {}
-        }
-        setStep("success");
-        setTimeout(() => {
-          onSuccess();
-          onClose();
-          setStep("form");
-          setPhone("");
-        }, 2000);
+        await finalizeSuccess();
       } else {
         setErrorMsg(data?.error || "Le paiement a échoué");
         setStep("error");
@@ -137,6 +198,7 @@ export function PaymentModal({
       open={open}
       onOpenChange={() => {
         if (step !== "processing") {
+          cancelledRef.current = true;
           onClose();
           setStep("form");
         }
@@ -154,9 +216,9 @@ export function PaymentModal({
 
         {/* Security badge */}
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-green-50 border border-green-200 text-green-700 text-xs">
-          <Shield className="w-4 h-4" />
+          <Shield className="w-4 h-4 shrink-0" />
           <span className="font-medium">
-            Paiement sécurisé — Fonds débités en temps réel
+            Paiement sécurisé MeSomb — Fonds traités en temps réel
           </span>
         </div>
 
@@ -172,7 +234,7 @@ export function PaymentModal({
               {/* Amount */}
               <div className="text-center py-3 rounded-xl bg-secondary/50 border border-border/40">
                 <p className="text-xs text-muted-foreground">Montant à payer</p>
-                <p className="text-3xl font-dm font-bold text-foreground">
+                <p className="text-3xl font-dm font-bold text-foreground tabular-nums">
                   {amount.toLocaleString("fr-FR")}{" "}
                   <span className="text-lg">{currency}</span>
                 </p>
@@ -187,6 +249,7 @@ export function PaymentModal({
                   {OPERATORS.map((op) => (
                     <button
                       key={op.id}
+                      type="button"
                       onClick={() => setService(op.id)}
                       className={`flex items-center gap-2 p-3 rounded-xl border-2 transition-all ${
                         service === op.id
@@ -220,6 +283,7 @@ export function PaymentModal({
                   {COUNTRIES.map((c) => (
                     <button
                       key={c.code}
+                      type="button"
                       onClick={() => setCountry(c.code)}
                       className={`px-3 py-2 rounded-xl border-2 text-xs font-medium transition-all ${
                         country === c.code
@@ -256,7 +320,7 @@ export function PaymentModal({
 
               <Button
                 onClick={handlePay}
-                disabled={!phone || phone.length < 9}
+                disabled={!phone || phone.length < 8}
                 className="w-full gradient-cta text-primary-foreground rounded-xl h-12 text-base font-bold"
               >
                 <Phone className="w-5 h-5 mr-2" />
@@ -279,13 +343,12 @@ export function PaymentModal({
               className="py-10 flex flex-col items-center gap-4"
             >
               <Loader2 className="w-12 h-12 animate-spin text-primary" />
-              <div className="text-center">
+              <div className="text-center max-w-xs">
                 <p className="font-dm font-bold text-foreground">
                   Traitement en cours...
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Confirmez le paiement sur votre téléphone avec votre code PIN
-                  Mobile Money.
+                  {statusHint}
                 </p>
               </div>
             </motion.div>
@@ -307,7 +370,7 @@ export function PaymentModal({
               </motion.div>
               <div className="text-center">
                 <p className="font-dm font-bold text-lg text-foreground">
-                  Paiement réussi ! 🎉
+                  Paiement réussi !
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {amount.toLocaleString("fr-FR")} {currency} débités avec

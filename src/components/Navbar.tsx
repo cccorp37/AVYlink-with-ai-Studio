@@ -6,6 +6,7 @@ import AuthModal from "@/components/AuthModal";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
+import { AvyLinkLogo } from "@/components/AvyLinkLogo";
 
 const navLinks = [
   { label: "Fonctionnalités", href: "#features" },
@@ -53,12 +54,7 @@ const Navbar = () => {
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-gutter-lg">
           {/* Brand */}
           <a href="#top" className="flex items-center gap-gutter-sm shrink-0">
-            <div className="w-9 h-9 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center font-display text-headline-md">
-              A
-            </div>
-            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              AvyLink
-            </span>
+            <AvyLinkLogo size="md" showText />
           </a>
 
           {/* Desktop Nav */}

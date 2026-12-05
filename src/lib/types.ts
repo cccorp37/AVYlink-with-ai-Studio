@@ -571,6 +571,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          app_palette: string | null;
           appearance_config: Json | null;
           avatar_position: string;
           avatar_url: string | null;
@@ -607,6 +608,7 @@ export type Database = {
           website: string | null;
         };
         Insert: {
+          app_palette?: string | null;
           appearance_config?: Json | null;
           avatar_position?: string;
           avatar_url?: string | null;
@@ -643,6 +645,7 @@ export type Database = {
           website?: string | null;
         };
         Update: {
+          app_palette?: string | null;
           appearance_config?: Json | null;
           avatar_position?: string;
           avatar_url?: string | null;

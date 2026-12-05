@@ -63,6 +63,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { firestoreDB as supabase } from "@/lib/db";
+import { computeDepositBreakdown } from "@/lib/fees";
 import type { Tables } from "@/lib/types";
 import { VerifiedBadge, BADGE_STYLES } from "@/components/VerifiedBadge";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
@@ -75,6 +76,7 @@ import {
   PORTFOLIO_FONT_MAP,
   getPatternStyle,
   isHexDark,
+  isCssDark,
 } from "@/lib/appearance";
 import { motion } from "framer-motion";
 
@@ -104,6 +106,15 @@ const QUICK_TEMPLATES = [
   { id: "coach", name: "Formateur & Coach", theme: "ocean", button_style: "soft", font_style: "dm", desc: "Idéal pour présenter cours, ateliers et prises de rendez-vous" },
   { id: "minimal", name: "Minimaliste Chic", theme: "default", button_style: "outline", font_style: "playfair", desc: "Épuré, raffiné, centré sur le contenu essentiel" },
 ];
+
+const BLOCK_SIZE_OPTIONS = [
+  { id: "compact", short: "S", label: "Compact" },
+  { id: "normal", short: "M", label: "Standard" },
+  { id: "large", short: "L", label: "Grand" },
+  { id: "xl", short: "XL", label: "Très grand" },
+] as const;
+
+type BlockVerticalSize = (typeof BLOCK_SIZE_OPTIONS)[number]["id"];
 
 type Profile = Tables<"profiles">;
 
@@ -1073,10 +1084,10 @@ function BlockEditor({
                 {!!form.content?.price && (
                   <p className="text-[10px] text-muted-foreground mt-1">
                     Le client paiera{" "}
-                    {Math.round(
-                      (form.content.price as number) * 1.03,
-                    ).toLocaleString("fr-FR")}{" "}
-                    XAF (frais 3% inclus)
+                    {computeDepositBreakdown(
+                      form.content.price as number,
+                    ).totalToPay.toLocaleString("fr-FR")}{" "}
+                    XAF (frais 2% inclus)
                   </p>
                 )}
               </div>
@@ -1447,6 +1458,44 @@ function BlockEditor({
               ))}
             </div>
           )}
+
+          {/* Vertical Size Control for every block */}
+          <div className="pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-foreground">
+                Taille verticale du bloc
+              </label>
+              <span className="font-mono text-[11px] text-light-on-surface-variant">
+                Hauteur sur le portfolio
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {BLOCK_SIZE_OPTIONS.map((opt) => {
+                const currentSize =
+                  (form.content?.block_size as string) || "normal";
+                const active = currentSize === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => updateContent("block_size", opt.id)}
+                    className={`py-2 px-1.5 rounded-lg border text-center transition-colors ${
+                      active
+                        ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary dark:border-dark-primary"
+                        : "bg-light-surface-container-low/60 dark:bg-dark-surface-container-low border-light-outline-variant/70 dark:border-dark-outline-variant text-light-on-surface-variant hover:border-light-primary"
+                    }`}
+                  >
+                    <span className="block font-mono text-xs font-bold leading-none">
+                      {opt.short}
+                    </span>
+                    <span className="block text-[10px] mt-1 leading-none">
+                      {opt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
         <div className="p-5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant flex gap-3">
           <Button
@@ -1584,7 +1633,7 @@ function BlockPreview({ block }: { block: PageBlock }) {
     );
   }
   if (block.type === "shop_item") {
-    const clientPrice = c.price ? Math.round((c.price as number) * 1.03) : 0;
+    const clientPrice = c.price ? computeDepositBreakdown(c.price as number).totalToPay : 0;
     return (
       <div className="flex items-center gap-3 py-1">
         {c.image_url ? (
@@ -1620,6 +1669,15 @@ function BlockPreview({ block }: { block: PageBlock }) {
 function LivePreviewBlock({ block }: { block: PageBlock }) {
   const def = BLOCK_TYPES.find((b) => b.type === block.type);
   const c = (block.content || {}) as Record<string, unknown>;
+  const blockSize = (c.block_size as BlockVerticalSize) || "normal";
+  const sizePadClass =
+    blockSize === "compact"
+      ? "py-0"
+      : blockSize === "large"
+        ? "py-2"
+        : blockSize === "xl"
+          ? "py-3.5"
+          : "";
 
   if (block.type === "heading") {
     const headingText = (c.text as string) || block.title;
@@ -1836,7 +1894,7 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
   }
 
   if (block.type === "shop_item") {
-    const clientPrice = c.price ? Math.round((c.price as number) * 1.03) : 0;
+    const clientPrice = c.price ? computeDepositBreakdown(c.price as number).totalToPay : 0;
     const TypeIcon =
       c.item_type === "service"
         ? Briefcase
@@ -2026,7 +2084,17 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
 
   // Fallback
   return (
-    <div className="flex items-center gap-2 p-2 rounded-xl border border-border/40 bg-secondary/20">
+    <div
+      className={`flex items-center gap-2 px-2 rounded-xl border border-border/40 bg-secondary/20 ${
+        blockSize === "compact"
+          ? "py-1.5"
+          : blockSize === "large"
+            ? "py-3.5"
+            : blockSize === "xl"
+              ? "py-5"
+              : "py-2"
+      } ${sizePadClass}`}
+    >
       {def && <def.Icon className={`w-3.5 h-3.5 ${def.iconColor}`} />}
       <span className="text-[10px] text-muted-foreground">
         {block.title || def?.label || "Bloc"}
@@ -2054,6 +2122,8 @@ export default function DashboardPage({
   const [downloadingMedia, setDownloadingMedia] = useState<
     "avatar" | "cover" | null
   >(null);
+  const [coverImgErr, setCoverImgErr] = useState(false);
+  const [avatarImgErr, setAvatarImgErr] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
@@ -2070,6 +2140,14 @@ export default function DashboardPage({
     cover_url:
       ((profile as Record<string, unknown>)?.cover_url as string) || "",
   });
+
+  useEffect(() => {
+    setCoverImgErr(false);
+  }, [form.cover_url]);
+
+  useEffect(() => {
+    setAvatarImgErr(false);
+  }, [form.avatar_url]);
 
   // Keep form in sync when profile changes
   useEffect(() => {
@@ -2652,10 +2730,45 @@ export default function DashboardPage({
     }
   };
 
+  const quickUpdateBlockSize = async (
+    block: PageBlock,
+    nextSize: BlockVerticalSize,
+  ) => {
+    const nextContent = { ...(block.content || {}), block_size: nextSize };
+    setBlocks((prev) =>
+      prev.map((b) =>
+        b.id === block.id ? { ...b, content: nextContent } : b,
+      ),
+    );
+    try {
+      await supabase
+        .from("page_blocks")
+        .update({ content: nextContent })
+        .eq("id", block.id);
+      try {
+        localStorage.setItem("avylink_realtime_ping", String(Date.now()));
+      } catch {
+        // ignore
+      }
+      const sizeLabel =
+        BLOCK_SIZE_OPTIONS.find((s) => s.id === nextSize)?.label || nextSize;
+      toast({
+        title: `Taille du bloc : ${sizeLabel}`,
+        description: "La hauteur du bloc a été mise à jour.",
+      });
+    } catch {
+      toast({
+        title: "Erreur",
+        description: "Impossible de modifier la taille du bloc.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const moveBlock = async (id: string, dir: "up" | "down") => {
     const idx = blocks.findIndex((b) => b.id === id);
-    if (dir === "up" && idx === 0) return;
-    if (dir === "down" && idx === blocks.length - 1) return;
+    if (dir === "up" && idx <= 0) return;
+    if (dir === "down" && (idx < 0 || idx >= blocks.length - 1)) return;
     const newBlocks = [...blocks];
     const swapIdx = dir === "up" ? idx - 1 : idx + 1;
     [newBlocks[idx], newBlocks[swapIdx]] = [newBlocks[swapIdx], newBlocks[idx]];
@@ -2669,6 +2782,11 @@ export default function DashboardPage({
           .eq("id", b.id),
       ),
     );
+    try {
+      localStorage.setItem("avylink_realtime_ping", String(Date.now()));
+    } catch {
+      // ignore
+    }
   };
 
   const filteredBlocksModal = BLOCK_TYPES.filter((bt) => {
@@ -2949,10 +3067,12 @@ export default function DashboardPage({
                   onClick={() => !uploadingCover && coverInputRef.current?.click()}
                   className="relative h-36 sm:h-44 bg-obsidian/10 dark:bg-dark-surface-container-low group cursor-pointer overflow-hidden"
                 >
-                  {form.cover_url ? (
+                  {form.cover_url && !coverImgErr ? (
                     <img
                       src={form.cover_url}
                       alt="Couverture"
+                      referrerPolicy="no-referrer"
+                      onError={() => setCoverImgErr(true)}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                     />
                   ) : (
@@ -3034,10 +3154,12 @@ export default function DashboardPage({
                         onClick={() => !uploading && fileInputRef.current?.click()}
                         className="relative flex-shrink-0 cursor-pointer group"
                       >
-                        {form.avatar_url ? (
+                        {form.avatar_url && !avatarImgErr ? (
                           <img
                             src={form.avatar_url}
                             alt="Avatar"
+                            referrerPolicy="no-referrer"
+                            onError={() => setAvatarImgErr(true)}
                             className="w-20 h-20 rounded-full object-cover border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest bg-light-surface-container-low shadow-sm"
                           />
                         ) : (
@@ -3322,17 +3444,55 @@ export default function DashboardPage({
                     (c.button_text as string) ||
                     def?.label ||
                     "Bloc";
+                  const currentSize =
+                    (c.block_size as BlockVerticalSize) || "normal";
+                  const sizeIdx = BLOCK_SIZE_OPTIONS.findIndex(
+                    (s) => s.id === currentSize,
+                  );
+                  const currentSizeOpt =
+                    BLOCK_SIZE_OPTIONS[sizeIdx >= 0 ? sizeIdx : 1];
+                  const nextSizeOpt =
+                    BLOCK_SIZE_OPTIONS[
+                      ((sizeIdx >= 0 ? sizeIdx : 1) + 1) %
+                        BLOCK_SIZE_OPTIONS.length
+                    ];
                   return (
                     <article
                       key={block.id}
                       onClick={() => setEditingBlock(block)}
-                      className={`flex items-center gap-2.5 p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                      className={`flex flex-wrap sm:flex-nowrap items-center gap-2.5 p-3 sm:p-3.5 rounded-xl border transition-colors cursor-pointer ${
                         block.is_active
                           ? "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-light-outline-variant/80 dark:border-dark-outline-variant hover:border-light-primary"
                           : "bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/40 border-light-outline-variant/40 dark:border-dark-outline-variant/40 opacity-60"
                       }`}
                     >
-                      <GripVertical className="w-4 h-4 text-light-on-surface-variant/40 flex-shrink-0" />
+                      {/* Quick vertical move controls on the left for clear drag-free ordering */}
+                      <div
+                        className="flex flex-col gap-0.5 flex-shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(block.id, "up")}
+                          disabled={idx === 0}
+                          aria-label="Monter ce bloc"
+                          title="Monter d'un cran"
+                          className="w-7 h-5 rounded border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low hover:border-light-primary hover:text-light-primary text-light-on-surface-variant flex items-center justify-center disabled:opacity-25 disabled:pointer-events-none transition-colors"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveBlock(block.id, "down")}
+                          disabled={idx === blocks.length - 1}
+                          aria-label="Descendre ce bloc"
+                          title="Descendre d'un cran"
+                          className="w-7 h-5 rounded border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low hover:border-light-primary hover:text-light-primary text-light-on-surface-variant flex items-center justify-center disabled:opacity-25 disabled:pointer-events-none transition-colors"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
                       <div
                         className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${def?.iconBg || "bg-light-surface-container-low"}`}
                       >
@@ -3343,30 +3503,23 @@ export default function DashboardPage({
                           {blockDisplayTitle}
                         </p>
                         <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {def?.label} · {block.is_active ? "Visible" : "Masqué"}
+                          #{idx + 1} · {def?.label} · {currentSizeOpt.label} ·{" "}
+                          {block.is_active ? "Visible" : "Masqué"}
                         </p>
                       </div>
                       <div
-                        className="flex items-center gap-1 flex-shrink-0"
+                        className="flex items-center gap-1 flex-shrink-0 ml-auto"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
-                          onClick={() => moveBlock(block.id, "up")}
-                          disabled={idx === 0}
-                          className="p-1.5 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant disabled:opacity-30 transition-colors"
-                          title="Monter"
+                          onClick={() =>
+                            quickUpdateBlockSize(block, nextSizeOpt.id)
+                          }
+                          title={`Taille : ${currentSizeOpt.label} (cliquer pour passer à ${nextSizeOpt.label})`}
+                          className="h-7 px-2 rounded-md border border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/70 dark:bg-dark-surface-container-low hover:border-light-primary font-mono text-[10px] font-semibold text-light-on-surface dark:text-dark-on-surface transition-colors"
                         >
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveBlock(block.id, "down")}
-                          disabled={idx === blocks.length - 1}
-                          className="p-1.5 rounded-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-light-on-surface-variant disabled:opacity-30 transition-colors"
-                          title="Descendre"
-                        >
-                          <ChevronDown className="w-3.5 h-3.5" />
+                          {currentSizeOpt.short}
                         </button>
                         <button
                           type="button"
@@ -3593,17 +3746,22 @@ export default function DashboardPage({
               const bgImg = (profile as any)?.background_image_url as
                 | string
                 | undefined;
-              const isDarkPreview =
-                profile?.theme === "dark" ||
-                (cfg.bg_mode === "gradient" && gradObj?.isDark) ||
-                (cfg.bg_mode === "solid" && isHexDark(profile?.background_color)) ||
-                (cfg.bg_mode === "image" && Boolean(bgImg));
               const phoneBg =
                 cfg.bg_mode === "image" && bgImg
                   ? `url(${bgImg}) center/cover no-repeat`
-                  : cfg.bg_mode === "gradient" && gradObj
-                    ? gradObj.css
-                    : profile?.background_color || currentTheme.preview;
+                  : cfg.bg_mode === "gradient" && cfg.bg_css
+                    ? cfg.bg_css
+                    : cfg.bg_mode === "gradient" && gradObj
+                      ? gradObj.css
+                      : profile?.background_color || currentTheme.preview;
+              const isDarkPreview =
+                (cfg.bg_mode === "gradient" && cfg.bg_css
+                  ? isCssDark(cfg.bg_css)
+                  : false) ||
+                (cfg.bg_mode === "gradient" && !cfg.bg_css && Boolean(gradObj?.isDark)) ||
+                (cfg.bg_mode === "solid" && isHexDark(profile?.background_color)) ||
+                (cfg.bg_mode === "theme" && profile?.theme === "dark") ||
+                (cfg.bg_mode === "image" && Boolean(bgImg));
               const patternCss =
                 cfg.bg_pattern_id !== "none"
                   ? getPatternStyle(cfg.bg_pattern_id, isDarkPreview)
@@ -3632,9 +3790,9 @@ export default function DashboardPage({
                         : "rounded-xl";
               const textColor =
                 cfg.text_color || (isDarkPreview ? "#F8FAFC" : "#0F172A");
-              const mutedColor = isDarkPreview
-                ? "rgba(248,250,252,0.72)"
-                : "#64748B";
+              const mutedColor =
+                cfg.subtitle_color ||
+                (isDarkPreview ? "rgba(248,250,252,0.72)" : "#64748B");
               const coverH =
                 cfg.cover_height === "hidden"
                   ? "h-0"
@@ -3659,14 +3817,23 @@ export default function DashboardPage({
                     <div className="relative">
                       {cfg.cover_height !== "hidden" && (
                         <div className={`${coverH} w-full bg-obsidian overflow-hidden`}>
-                          {form.cover_url ? (
+                          {form.cover_url && !coverImgErr ? (
                             <img
                               src={form.cover_url}
                               alt="Cover"
+                              referrerPolicy="no-referrer"
+                              onError={() => setCoverImgErr(true)}
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-gradient-to-br from-obsidian via-slate-800 to-light-primary/60" />
+                            <div
+                              className="w-full h-full"
+                              style={{
+                                background:
+                                  cfg.cover_bg ||
+                                  "linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0055D4 100%)",
+                              }}
+                            />
                           )}
                         </div>
                       )}
@@ -3681,15 +3848,20 @@ export default function DashboardPage({
                         } ${cfg.cover_height !== "hidden" ? "-mt-9" : "pt-5"} relative z-10`}
                       >
                         <div className="relative">
-                          {form.avatar_url ? (
+                          {form.avatar_url && !avatarImgErr ? (
                             <img
                               src={form.avatar_url}
                               alt="Avatar"
+                              referrerPolicy="no-referrer"
+                              onError={() => setAvatarImgErr(true)}
                               className={`w-[72px] h-[72px] ${avatarShapeCls} object-cover border-4 border-light-surface-container-lowest shadow-md`}
                             />
                           ) : (
                             <div
-                              className={`w-[72px] h-[72px] ${avatarShapeCls} bg-obsidian text-on-obsidian flex items-center justify-center text-xl font-display border-4 border-light-surface-container-lowest shadow-md`}
+                              className={`w-[72px] h-[72px] ${avatarShapeCls} text-white flex items-center justify-center text-xl font-display border-4 border-light-surface-container-lowest shadow-md`}
+                              style={{
+                                background: cfg.avatar_bg || cfg.accent_color || "#0F172A",
+                              }}
                             >
                               {(form.display_name || form.username || "?")[0].toUpperCase()}
                             </div>
@@ -3762,22 +3934,39 @@ export default function DashboardPage({
 
                     {links.length > 0 && (
                       <div className="px-3.5 space-y-2 mb-3">
-                        {links.map((link) => (
+                        {links.map((link, idx) => (
                           <div
                             key={link.id}
-                            className={`py-2.5 px-3 text-center text-xs font-semibold border border-light-outline-variant/60 flex items-center justify-center gap-2 ${btnRadius}`}
+                            className={`py-2.5 px-3 text-center text-xs font-semibold flex items-center justify-center gap-2 ${btnRadius}`}
                             style={{
                               background:
-                                cfg.card_color ||
-                                (isDarkPreview
-                                  ? "rgba(255,255,255,0.08)"
-                                  : "rgba(255,255,255,0.9)"),
-                              color: textColor,
+                                idx === 0 && cfg.button_bg
+                                  ? cfg.button_bg
+                                  : cfg.card_bg ||
+                                    cfg.card_color ||
+                                    (isDarkPreview
+                                      ? "rgba(255,255,255,0.08)"
+                                      : "rgba(255,255,255,0.92)"),
+                              color:
+                                idx === 0 && cfg.button_text_color
+                                  ? cfg.button_text_color
+                                  : textColor,
+                              border:
+                                idx === 0 && cfg.button_border
+                                  ? cfg.button_border
+                                  : isDarkPreview
+                                    ? "1px solid rgba(255,255,255,0.14)"
+                                    : "1px solid rgba(15,23,42,0.1)",
                             }}
                           >
                             <Link2
                               className="w-3.5 h-3.5 flex-shrink-0"
-                              style={{ color: cfg.accent_color || "#0055D4" }}
+                              style={{
+                                color:
+                                  idx === 0 && cfg.button_text_color
+                                    ? cfg.button_text_color
+                                    : cfg.accent_color || "#0055D4",
+                              }}
                             />
                             <span className="truncate">{link.title}</span>
                           </div>

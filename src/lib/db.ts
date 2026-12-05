@@ -457,9 +457,10 @@ async function compressImageFile(file: File | Blob, bucket: string): Promise<str
     });
 
     const isAvatar = bucket === "avatars";
-    const maxW = isAvatar ? 420 : 1200;
-    const maxH = isAvatar ? 420 : 680;
-    const maxTargetLen = isAvatar ? 95_000 : 185_000;
+    const isCover = bucket === "covers";
+    const maxW = isAvatar ? 400 : isCover ? 1120 : 1200;
+    const maxH = isAvatar ? 400 : isCover ? 630 : 840;
+    const maxTargetLen = isAvatar ? 85_000 : isCover ? 165_000 : 195_000;
 
     let width = img.naturalWidth || img.width || maxW;
     let height = img.naturalHeight || img.height || maxH;
@@ -491,17 +492,16 @@ async function compressImageFile(file: File | Blob, bucket: string): Promise<str
     let quality = isAvatar ? 0.85 : 0.8;
     let compressed = renderScaled(width, height, quality);
 
-    while (compressed.length > maxTargetLen && quality > 0.44) {
-      quality -= 0.1;
+    while (compressed.length > maxTargetLen && quality > 0.42) {
+      quality -= 0.08;
       compressed = renderScaled(width, height, quality);
     }
 
-    // If still above safe cap, downscale dimensions by 25%
     if (compressed.length > maxTargetLen) {
       compressed = renderScaled(
-        Math.max(120, Math.round(width * 0.75)),
-        Math.max(120, Math.round(height * 0.75)),
-        0.58,
+        Math.max(120, Math.round(width * 0.72)),
+        Math.max(120, Math.round(height * 0.72)),
+        0.56,
       );
     }
 
@@ -509,6 +509,17 @@ async function compressImageFile(file: File | Blob, bucket: string): Promise<str
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [meta, base64] = dataUrl.split(",");
+  const mime = meta?.match(/data:([^;]+)/)?.[1] || "image/jpeg";
+  const binary = atob(base64 || "");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
 }
 
 export const firestoreDB = {
@@ -563,38 +574,34 @@ export const firestoreDB = {
     from: (bucket: string) => ({
       upload: async (path: string, file: File | Blob, _options?: { upsert?: boolean }) => {
         try {
-          // 1. Compress & optimize image on client canvas so uploads are instant and never exceed Firestore 1MB limit
+          // 1. Compress image into a clean, Firestore-safe JPEG Data URL first
           const base64Data = await compressImageFile(file, bucket);
           let publicUrl: string | null = null;
 
-          // 2. Post to resilient server upload endpoint with fast timeout
+          // 2. Attempt permanent Firebase Storage CDN upload (awaited with 5s timeout)
           try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3000);
-            const res = await fetch("/api/upload", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ fileData: base64Data, fileName: path, bucket }),
-              signal: controller.signal,
-            });
-            clearTimeout(timeoutId);
-            if (res.ok) {
-              const rData = await res.json();
-              if (rData.url) {
-                publicUrl = rData.url;
-              }
+            const compressedBlob = dataUrlToBlob(base64Data);
+            const cleanPath = path.replace(/\.[^.]+$/, "") + ".jpg";
+            const storageRef = ref(storage, `${bucket}/${cleanPath}`);
+            const firebaseUploadPromise = (async () => {
+              await uploadBytes(storageRef, compressedBlob, {
+                contentType: "image/jpeg",
+                cacheControl: "public, max-age=31536000",
+              });
+              return await getDownloadURL(storageRef);
+            })();
+            const timeoutPromise = new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), 5000),
+            );
+            const firebaseUrl = await Promise.race([firebaseUploadPromise, timeoutPromise]);
+            if (firebaseUrl) {
+              publicUrl = firebaseUrl;
             }
-          } catch (_) {}
+          } catch (_) {
+            // Fall back to persistent Firestore-embedded Data URL below
+          }
 
-          // 3. Background non-blocking sync to Firebase Storage
-          void (async () => {
-            try {
-              const storageRef = ref(storage, `${bucket}/${path}`);
-              await uploadBytes(storageRef, file);
-            } catch (_) {}
-          })();
-
-          // Fallback to compressed base64 Data URL if server endpoint did not return
+          // 3. Persistent compressed Data URL fallback (never uses ephemeral /uploads disk paths)
           if (!publicUrl) {
             publicUrl = base64Data;
           }
@@ -637,21 +644,37 @@ export const firestoreDB = {
   functions: {
     invoke: async (functionName: string, options?: any) => {
       let endpoint = `/api/${functionName}`;
+      let method: "GET" | "POST" = "POST";
       if (functionName === "mesomb-collect") endpoint = "/api/mesomb/collect";
       else if (functionName === "mesomb-deposit") endpoint = "/api/mesomb/deposit";
       else if (functionName === "mesomb-webhook") endpoint = "/api/mesomb/webhook";
-      else if (functionName === "extract-metadata") endpoint = "/api/extract-metadata";
+      else if (functionName === "mesomb-status") {
+        const refId = encodeURIComponent(String(options?.body?.reference || ""));
+        endpoint = `/api/mesomb/status/${refId}`;
+        method = "GET";
+      } else if (functionName === "mesomb-gateway-status") {
+        endpoint = "/api/mesomb/gateway-status";
+        method = "GET";
+      } else if (functionName === "extract-metadata") endpoint = "/api/extract-metadata";
       else if (functionName === "send-withdrawal-email") endpoint = "/api/send-withdrawal-email";
 
       const payload = options?.body || {};
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      try {
+        if (auth.currentUser) {
+          const idToken = await auth.currentUser.getIdToken();
+          if (idToken) headers.Authorization = `Bearer ${idToken}`;
+        }
+      } catch (_) {}
 
+      let serverReturnedHttpError = false;
       try {
         const response = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
+          method,
+          headers,
+          body: method === "POST" ? JSON.stringify(payload) : undefined,
         });
         const rawText = await response.text();
         let result: any = null;
@@ -669,12 +692,52 @@ export const firestoreDB = {
               : null,
           };
         }
+
+        if (response.status >= 400 && response.status < 600) {
+          serverReturnedHttpError = true;
+          return {
+            data: null,
+            error: new Error("La passerelle serveur n'a pas pu valider la transaction."),
+          };
+        }
       } catch (error) {
         console.warn(`Serverless invoke fallback triggered for ${functionName}:`, error);
       }
 
-      // Resilient client-side Firestore fallback if serverless function is unreachable or cold
+      if (serverReturnedHttpError) {
+        return { data: null, error: new Error("Erreur de communication avec le serveur.") };
+      }
+
+      // Resilient client-side Firestore fallback only when server API is unreachable in pure static preview
       try {
+        if (functionName === "mesomb-gateway-status") {
+          return {
+            data: { configured: false, mode: "sandbox", depositFeeRate: 0.02, withdrawalFeeRate: 0.10 },
+            error: null,
+          };
+        }
+
+        if (functionName === "mesomb-status") {
+          const refId = String(payload.reference || "");
+          if (refId) {
+            const q = query(collection(db, "transactions"), where("reference", "==", refId));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+              const d = snap.docs[0].data();
+              return {
+                data: {
+                  success: d.status !== "failed",
+                  pending: d.status === "pending",
+                  status: d.status,
+                  reference: refId,
+                },
+                error: null,
+              };
+            }
+          }
+          return { data: { success: false, status: "unknown" }, error: null };
+        }
+
         if (functionName === "mesomb-collect") {
           const {
             amount = 0,
@@ -689,19 +752,33 @@ export const firestoreDB = {
           const txnId = `txn_${Date.now()}`;
           const externalId = `AVY-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
           const txnUserId = userId || auth.currentUser?.uid || "anonymous";
+          const grossAmount = Math.round(amount);
+          const rawBase = Number(metadata?.base_amount);
+          const netCredit =
+            Number.isFinite(rawBase) && rawBase > 0 && rawBase <= grossAmount
+              ? Math.round(rawBase)
+              : Math.round(grossAmount / 1.02);
+          const feeAmount = Math.max(0, grossAmount - netCredit);
 
           await setDoc(doc(db, "transactions", txnId), {
             id: txnId,
             user_id: txnUserId,
             type,
-            amount: Math.round(amount),
+            amount: type === "wallet_topup" ? netCredit : grossAmount,
+            gross_amount: grossAmount,
+            fee_amount: feeAmount,
+            fee_rate: 0.02,
+            net_amount: netCredit,
             currency,
             status: "success",
             reference: externalId,
             mesomb_transaction_id: `MESOMB_${Date.now()}`,
             payment_method: service,
             phone_number: phone,
-            description: metadata?.description || "Paiement AvyLink",
+            description:
+              type === "wallet_topup"
+                ? `Dépôt portefeuille AvyLink (+2% frais : ${feeAmount.toLocaleString("fr-FR")} ${currency})`
+                : metadata?.description || "Paiement AvyLink",
             created_at: nowIso,
             processed_at: nowIso,
           });
@@ -723,7 +800,7 @@ export const firestoreDB = {
               plan: metadata.plan,
               billing_cycle: metadata.billing_cycle || "monthly",
               promo_code: metadata.promo_code || null,
-              amount: Math.round(amount),
+              amount: grossAmount,
               currency,
               payment_method: service,
               phone_number: phone,
@@ -733,6 +810,33 @@ export const firestoreDB = {
               started_at: nowIso,
               created_at: nowIso,
             });
+          }
+
+          if (type === "wallet_topup" && txnUserId !== "anonymous") {
+            const wQuery = query(collection(db, "wallets"), where("user_id", "==", txnUserId));
+            const wSnap = await getDocs(wQuery);
+            let walletId = `w_${txnUserId}`;
+            if (!wSnap.empty) {
+              walletId = wSnap.docs[0].id;
+              const curBal = Number(wSnap.docs[0].data()?.balance || 0);
+              await setDoc(
+                doc(db, "wallets", walletId),
+                { balance: curBal + netCredit, updated_at: nowIso },
+                { merge: true },
+              );
+            } else {
+              await setDoc(doc(db, "wallets", walletId), {
+                id: walletId,
+                user_id: txnUserId,
+                balance: netCredit,
+                currency,
+                created_at: nowIso,
+                updated_at: nowIso,
+              });
+            }
+            await setDoc(doc(db, "transactions", txnId), { wallet_id: walletId }, { merge: true });
+            broadcastRealtimeSync("wallets", "UPDATE", { id: walletId, user_id: txnUserId });
+            broadcastRealtimeSync("transactions", "INSERT", { id: txnId, user_id: txnUserId });
           }
 
           if (type === "order" && metadata?.item_id) {
@@ -745,11 +849,14 @@ export const firestoreDB = {
               buyer_name: metadata.buyer_name || "Client",
               buyer_email: metadata.buyer_email || null,
               phone_number: phone,
-              amount: Math.round(amount),
+              amount: netCredit,
+              gross_amount: grossAmount,
+              fee_amount: feeAmount,
+              fee_rate: 0.02,
               currency,
               payment_status: "paid",
               payment_method: service,
-              transaction_id: txnId,
+              transaction_id: externalId,
               reference: externalId,
               created_at: nowIso,
             });
@@ -758,38 +865,39 @@ export const firestoreDB = {
               const sellerProfSnap = await getDoc(doc(db, "profiles", String(metadata.seller_profile_id)));
               const sellerUserId = sellerProfSnap.exists() ? sellerProfSnap.data()?.user_id : null;
               if (sellerUserId) {
-                const netAmount = Math.round(amount * 0.97);
                 const wQuery = query(collection(db, "wallets"), where("user_id", "==", sellerUserId));
                 const wSnap = await getDocs(wQuery);
-                let walletId = "";
+                let walletId = `w_${sellerUserId}`;
                 if (!wSnap.empty) {
                   walletId = wSnap.docs[0].id;
-                  const curBal = wSnap.docs[0].data()?.balance || 0;
+                  const curBal = Number(wSnap.docs[0].data()?.balance || 0);
                   await setDoc(
                     doc(db, "wallets", walletId),
-                    { balance: curBal + netAmount, updated_at: nowIso },
+                    { balance: curBal + netCredit, updated_at: nowIso },
                     { merge: true },
                   );
                 } else {
-                  const newWRef = doc(collection(db, "wallets"));
-                  walletId = newWRef.id;
-                  await setDoc(newWRef, {
+                  await setDoc(doc(db, "wallets", walletId), {
                     id: walletId,
                     user_id: sellerUserId,
-                    balance: netAmount,
+                    balance: netCredit,
                     currency,
                     created_at: nowIso,
                     updated_at: nowIso,
                   });
                 }
 
-                const saleTxnId = `txn_sale_${Date.now()}`;
+                const saleTxnId = `txn_sale_${txnId}`;
                 await setDoc(doc(db, "transactions", saleTxnId), {
                   id: saleTxnId,
                   wallet_id: walletId,
                   user_id: sellerUserId,
                   type: "sale_credit",
-                  amount: netAmount,
+                  amount: netCredit,
+                  gross_amount: grossAmount,
+                  fee_amount: feeAmount,
+                  fee_rate: 0.02,
+                  net_amount: netCredit,
                   currency,
                   status: "success",
                   reference: externalId,
@@ -799,6 +907,8 @@ export const firestoreDB = {
                   created_at: nowIso,
                   processed_at: nowIso,
                 });
+                broadcastRealtimeSync("wallets", "UPDATE", { id: walletId, user_id: sellerUserId });
+                broadcastRealtimeSync("transactions", "INSERT", { id: saleTxnId, user_id: sellerUserId });
               }
             }
           }
@@ -806,8 +916,13 @@ export const firestoreDB = {
           return {
             data: {
               success: true,
+              pending: false,
+              status: "success",
               transaction_id: txnId,
+              reference: externalId,
               mesomb_id: externalId,
+              net_amount: netCredit,
+              fee_amount: feeAmount,
               redirect_url: metadata?.redirect_url || null,
               message: "Paiement effectué avec succès",
             },
@@ -820,6 +935,7 @@ export const firestoreDB = {
             amount = 0,
             service = "MTN",
             phone = "",
+            country = "CM",
             currency = "XAF",
             recipient_name = "Bénéficiaire",
             userId,
@@ -834,19 +950,20 @@ export const firestoreDB = {
             return { data: null, error: new Error("Portefeuille introuvable") };
           }
           const wDoc = wSnap.docs[0];
-          const curBal = wDoc.data()?.balance || 0;
-          if (curBal < amount) {
+          const curBal = Number(wDoc.data()?.balance || 0);
+          const roundedAmount = Math.round(amount);
+          if (curBal < roundedAmount) {
             return { data: null, error: new Error("Solde insuffisant pour ce montant") };
           }
-          const feeAmount = Math.round(amount * 0.03) + Math.round(amount * 0.02);
-          const netAmount = amount - feeAmount;
+          const feeAmount = Math.round(roundedAmount * 0.10);
+          const netAmount = roundedAmount - feeAmount;
           const nowIso = new Date().toISOString();
           const externalId = `WD-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
           const txnId = `txn_wd_${Date.now()}`;
 
           await setDoc(
             doc(db, "wallets", wDoc.id),
-            { balance: curBal - amount, updated_at: nowIso },
+            { balance: curBal - roundedAmount, updated_at: nowIso },
             { merge: true },
           );
 
@@ -855,25 +972,34 @@ export const firestoreDB = {
             wallet_id: wDoc.id,
             user_id: uid,
             type: "withdrawal",
-            amount: -amount,
+            amount: -roundedAmount,
+            gross_amount: roundedAmount,
+            fee_amount: feeAmount,
+            fee_rate: 0.10,
+            net_amount: netAmount,
             currency,
+            country,
             status: "success",
             reference: externalId,
             mesomb_transaction_id: `MOCK_DEP_${Date.now()}`,
             payment_method: service,
             phone_number: phone,
             recipient_name,
-            fee_amount: feeAmount,
-            net_amount: netAmount,
-            description: `Retrait Mobile Money (${service} - ${phone})`,
+            description: `Retrait ${service} (${phone}) — Net ${netAmount.toLocaleString("fr-FR")} ${currency}`,
             created_at: nowIso,
             processed_at: nowIso,
           });
+          broadcastRealtimeSync("wallets", "UPDATE", { id: wDoc.id, user_id: uid });
+          broadcastRealtimeSync("transactions", "INSERT", { id: txnId, user_id: uid });
 
           return {
             data: {
               success: true,
-              message: `Retrait effectué avec succès ! ${netAmount.toLocaleString("fr-FR")} ${currency} envoyés (frais : ${feeAmount.toLocaleString("fr-FR")} ${currency})`,
+              pending: false,
+              status: "success",
+              reference: externalId,
+              transaction_id: txnId,
+              message: `Retrait effectué avec succès ! ${netAmount.toLocaleString("fr-FR")} ${currency} envoyés (frais 10% : ${feeAmount.toLocaleString("fr-FR")} ${currency})`,
               net_amount: netAmount,
               fee_amount: feeAmount,
             },

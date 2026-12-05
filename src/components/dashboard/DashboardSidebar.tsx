@@ -33,6 +33,7 @@ import type { Tables } from "@/lib/types";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { PageSwitcher } from "./PageSwitcher";
 import { useLanguage } from "@/hooks/useLanguage";
+import { AvyLinkLogo } from "@/components/AvyLinkLogo";
 
 type Profile = Tables<"profiles"> & { is_verified?: boolean | null };
 
@@ -114,6 +115,7 @@ export function DashboardSidebar({
     location.pathname.startsWith(item.to),
   );
   const [advancedOpen, setAdvancedOpen] = useState(isAdvancedRoute);
+  const [avatarErr, setAvatarErr] = useState(false);
   const { t } = useLanguage();
 
   const profileUrl = profile?.username
@@ -153,19 +155,7 @@ export function DashboardSidebar({
           onClick={() => navigate("/dashboard")}
           className="flex items-center gap-2.5 text-left"
         >
-          <div className="w-8 h-8 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center font-semibold text-sm shrink-0 tracking-tight">
-            A
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <span className="font-semibold text-[15px] tracking-tight text-light-on-surface dark:text-dark-on-surface block leading-none">
-                AvyLink
-              </span>
-              <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider">
-                Studio
-              </span>
-            </div>
-          )}
+          <AvyLinkLogo size="sm" showText={!collapsed} subtitle="Studio" />
         </button>
       </div>
 
@@ -351,10 +341,12 @@ export function DashboardSidebar({
             title="Paramètres du profil"
             className="flex items-center gap-2 flex-1 min-w-0 text-left hover:opacity-85 transition-opacity"
           >
-            {profile?.avatar_url ? (
+            {profile?.avatar_url && !avatarErr ? (
               <img
                 src={profile.avatar_url}
                 alt={profile.display_name || "Profil"}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarErr(true)}
                 className="w-8 h-8 rounded-full object-cover border border-light-outline-variant dark:border-dark-outline-variant shrink-0"
               />
             ) : (

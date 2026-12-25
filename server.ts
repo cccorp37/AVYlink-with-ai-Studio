@@ -68,13 +68,30 @@ const DEFAULT_FIREBASE_CONFIG = {
 };
 
 function loadFirebaseConfig() {
+  let baseConfig = DEFAULT_FIREBASE_CONFIG;
   try {
     const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
     if (fs.existsSync(cfgPath)) {
-      return JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+      baseConfig = {
+        ...DEFAULT_FIREBASE_CONFIG,
+        ...JSON.parse(fs.readFileSync(cfgPath, "utf-8")),
+      };
     }
   } catch (_) {}
-  return DEFAULT_FIREBASE_CONFIG;
+
+  return {
+    ...baseConfig,
+    apiKey: process.env.FIREBASE_API_KEY?.trim() || process.env.VITE_FIREBASE_API_KEY?.trim() || baseConfig.apiKey,
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN?.trim() || process.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || baseConfig.authDomain,
+    projectId: process.env.FIREBASE_PROJECT_ID?.trim() || process.env.VITE_FIREBASE_PROJECT_ID?.trim() || baseConfig.projectId,
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET?.trim() || process.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || baseConfig.storageBucket,
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID?.trim() || process.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || baseConfig.messagingSenderId,
+    appId: process.env.FIREBASE_APP_ID?.trim() || process.env.VITE_FIREBASE_APP_ID?.trim() || baseConfig.appId,
+    firestoreDatabaseId:
+      process.env.FIREBASE_DATABASE_ID?.trim() ||
+      process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
+      baseConfig.firestoreDatabaseId,
+  };
 }
 
 const firebaseConfig = loadFirebaseConfig();

@@ -39,8 +39,13 @@ function formatAuthError(error: any): string {
       return "La popup a été bloquée par le navigateur. Autorisez les popups pour ce site.";
     case "auth/network-request-failed":
       return "Erreur de connexion réseau. Vérifiez votre accès internet.";
-    default:
-      return error.customMessage || error.message || "Une erreur est survenue lors de l'authentification.";
+    default: {
+      const msg = String(error.customMessage || error.message || "");
+      if (msg.toLowerCase().includes("database is closing") || msg.toLowerCase().includes("closing/hidden")) {
+        return "La session de stockage du navigateur a été interrompue pendant la redirection. Veuillez réessayer.";
+      }
+      return msg || "Une erreur est survenue lors de l'authentification.";
+    }
   }
 }
 

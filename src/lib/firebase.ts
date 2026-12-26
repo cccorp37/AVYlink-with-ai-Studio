@@ -1,6 +1,16 @@
-import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, OAuthProvider } from "firebase/auth";
-import { getFirestore, doc, getDocFromServer, initializeFirestore } from "firebase/firestore";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import {
+  getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
+  browserPopupRedirectResolver,
+  setPersistence,
+  GoogleAuthProvider,
+  OAuthProvider,
+} from "firebase/auth";
+import { doc, getDocFromServer, initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
 import firebaseAppletConfig from "../../firebase-applet-config.json";
@@ -21,8 +31,26 @@ const firebaseConfig = {
     "(default)",
 };
 
-export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+// Use localStorage/session/memory persistence instead of IndexedDB so mobile browsers
+// and PWAs never trigger "Database is closing/hidden" when backgrounded during OAuth popups.
+export const auth = (() => {
+  try {
+    return initializeAuth(app, {
+      persistence: [
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    const existing = getAuth(app);
+    setPersistence(existing, browserLocalPersistence).catch(() => {});
+    return existing;
+  }
+})();
 
 // Use initializeFirestore with experimentalForceLongPolling for better stability in proxy environments
 export const db = initializeFirestore(
@@ -63,4 +91,3 @@ googleProvider.setCustomParameters({
 
 // Standard Apple Auth Provider
 export const appleProvider = new OAuthProvider("apple.com");
-

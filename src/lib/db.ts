@@ -684,20 +684,31 @@ export const firestoreDB = {
           result = null;
         }
 
-        if (result && (response.ok || result.error)) {
+        if (result) {
+          if (response.ok) {
+            return { data: result, error: null };
+          }
+          const jsonErr =
+            String(result.error || result.message || result.detail || "").trim() ||
+            `Erreur serveur (${response.status}).`;
           return {
             data: result,
-            error: !response.ok
-              ? new Error(result.error || result.message || "Erreur lors de l'opération")
-              : null,
+            error: new Error(jsonErr),
           };
         }
 
         if (response.status >= 400 && response.status < 600) {
           serverReturnedHttpError = true;
+          const isTimeout =
+            response.status === 504 ||
+            rawText.includes("FUNCTION_INVOCATION_TIMEOUT") ||
+            rawText.toLowerCase().includes("timeout");
+          const msg = isTimeout
+            ? "Le délai de réponse de la passerelle a expiré (504). Réessayez dans un instant."
+            : `La passerelle serveur a renvoyé une erreur (${response.status}).`;
           return {
             data: null,
-            error: new Error("La passerelle serveur n'a pas pu valider la transaction."),
+            error: new Error(msg),
           };
         }
       } catch (error) {

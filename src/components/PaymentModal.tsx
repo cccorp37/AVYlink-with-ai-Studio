@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Phone, CheckCircle2, XCircle, Shield } from "lucide-react";
 import { firestoreDB as supabase } from "@/lib/db";
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -62,6 +63,7 @@ export function PaymentModal({
   description,
 }: PaymentModalProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [step, setStep] = useState<Step>("form");
   const [service, setService] = useState("MTN");
   const [phone, setPhone] = useState("");
@@ -157,7 +159,7 @@ export function PaymentModal({
             currency,
             type,
             metadata,
-            userId: auth.currentUser?.uid,
+            userId: auth.currentUser?.uid || user?.id,
           },
         },
       );

@@ -338,6 +338,32 @@ async function adjustWalletBalance(walletId: string, delta: number, currency = "
   });
 }
 
+function cleanSecretEnv(value?: string): string {
+  return String(value || "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+}
+
+const ALLOWED_MESOMB_SERVICES = new Set(["MTN", "ORANGE", "AIRTEL"]);
+const ALLOWED_MESOMB_COUNTRIES = new Set(["CM", "CI", "BJ"]);
+
+function getRequestBody(req: express.Request): Record<string, any> {
+  const raw = (req as any).body;
+  if (raw && typeof raw === "object" && !Buffer.isBuffer(raw)) {
+    return raw;
+  }
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
 async function resolveAuthenticatedUserId(req: express.Request): Promise<string | null> {
   const authHeader = req.headers.authorization;
   if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
@@ -347,18 +373,18 @@ async function resolveAuthenticatedUserId(req: express.Request): Promise<string 
         const decoded = await getAuth().verifyIdToken(token);
         if (decoded?.uid) return decoded.uid;
       } catch {
-        // Fall through to body userId when custom token fallback is active
+        return null;
       }
     }
   }
-  const bodyUid = req.body?.userId;
+  const bodyUid = getRequestBody(req)?.userId;
   return typeof bodyUid === "string" && bodyUid.trim() ? bodyUid.trim() : null;
 }
 
 function getMeSombPaymentOp(): PaymentOperation | null {
-  const applicationKey = process.env.MESOMB_APPLICATION_KEY?.trim();
-  const accessKey = process.env.MESOMB_ACCESS_KEY?.trim();
-  const secretKey = process.env.MESOMB_SECRET_KEY?.trim();
+  const applicationKey = cleanSecretEnv(process.env.MESOMB_APPLICATION_KEY);
+  const accessKey = cleanSecretEnv(process.env.MESOMB_ACCESS_KEY);
+  const secretKey = cleanSecretEnv(process.env.MESOMB_SECRET_KEY);
   if (!applicationKey || !accessKey || !secretKey) return null;
   // PaymentOperation maps applicationKey directly to the X-MeSomb-Application header
   return new PaymentOperation({
@@ -366,6 +392,7 @@ function getMeSombPaymentOp(): PaymentOperation | null {
     accessKey,
     secretKey,
     language: "fr",
+    timeout: 20000,
   });
 }
 
@@ -508,9 +535,9 @@ function verifyMeSombSignature(
   signature: string | undefined,
   applicationHeader?: string | undefined,
 ): boolean {
-  const secretKey = process.env.MESOMB_SECRET_KEY?.trim();
-  const configuredAppKey = process.env.MESOMB_APPLICATION_KEY?.trim();
-  if (configuredAppKey && applicationHeader && applicationHeader.trim() !== configuredAppKey) {
+  const secretKey = cleanSecretEnv(process.env.MESOMB_SECRET_KEY);
+  const configuredAppKey = cleanSecretEnv(process.env.MESOMB_APPLICATION_KEY);
+  if (configuredAppKey && applicationHeader && cleanSecretEnv(applicationHeader) !== configuredAppKey) {
     return false;
   }
   if (!secretKey) return true;
@@ -753,6 +780,24 @@ export async function startServer(options: { listen?: boolean } = {}) {
       },
     }),
   );
+
+  // Normalize req.body across serverless runtimes (pre-parsed string or missing body)
+  app.use((req: any, _res, next) => {
+    const desc = Object.getOwnPropertyDescriptor(req, "body");
+    const canAssign = !desc || desc.writable || typeof desc.set === "function";
+    if (canAssign) {
+      if (typeof req.body === "string" && req.body.trim().startsWith("{")) {
+        try {
+          req.body = JSON.parse(req.body);
+        } catch {
+          req.body = {};
+        }
+      } else if (!req.body || typeof req.body !== "object") {
+        req.body = {};
+      }
+    }
+    next();
+  });
 
   // 1. Health check
   app.get("/api/health", (_req, res) => {
@@ -1282,6 +1327,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
   // 5. MeSomb Collect Endpoint (+2% AVYlink deposit / visitor article fee)
   app.post("/api/mesomb/collect", async (req, res) => {
+    const body = getRequestBody(req);
     const {
       amount,
       service,
@@ -1291,24 +1337,35 @@ export async function startServer(options: { listen?: boolean } = {}) {
       type = "payment",
       metadata = {},
       userId: rawUserId,
-    } = req.body;
+    } = body;
 
-    const normalizedPhone = normalizePhoneForMeSomb(phone, country);
+    const normalizedService = String(service || "").trim().toUpperCase();
+    const normalizedCountry = String(country || "CM").trim().toUpperCase();
+    const normalizedCurrency = String(currency || "XAF").trim().toUpperCase() || "XAF";
+    const normalizedPhone = normalizePhoneForMeSomb(String(phone || ""), normalizedCountry);
     const roundedGross = Math.round(Number(amount) || 0);
-    if (!roundedGross || roundedGross <= 0 || !service || normalizedPhone.length < 8) {
+
+    if (
+      !Number.isFinite(roundedGross) ||
+      roundedGross <= 0 ||
+      roundedGross > 10_000_000 ||
+      !ALLOWED_MESOMB_SERVICES.has(normalizedService) ||
+      !ALLOWED_MESOMB_COUNTRIES.has(normalizedCountry) ||
+      normalizedPhone.length < 8
+    ) {
       return res.status(400).json({ error: "Paramètres manquants, numéro invalide ou montant invalide" });
     }
 
     try {
       const authedUid = await resolveAuthenticatedUserId(req);
-      const userId = authedUid || rawUserId || undefined;
+      const userId = authedUid || (typeof rawUserId === "string" && rawUserId.trim() ? rawUserId.trim() : undefined);
       const externalId = `AVY-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
       let walletId: string | null = null;
       const txnUserId = userId || "anonymous";
 
       if (userId) {
         try {
-          const userWallet = await getOrCreateWalletForUser(userId, currency || "XAF");
+          const userWallet = await getOrCreateWalletForUser(userId, normalizedCurrency);
           walletId = userWallet.id;
         } catch (e: any) {
           console.warn("[Firestore] Wallet lookup bypassed:", e.message);
@@ -1332,11 +1389,11 @@ export async function startServer(options: { listen?: boolean } = {}) {
         fee_amount: feeAmount,
         fee_rate: AVYLINK_DEPOSIT_FEE_RATE,
         net_amount: netCredit,
-        currency: currency || "XAF",
-        country,
+        currency: normalizedCurrency,
+        country: normalizedCountry,
         status: "pending",
         reference: externalId,
-        payment_method: service,
+        payment_method: normalizedService,
         phone_number: normalizedPhone,
         metadata: metadata || {},
         fulfilled: false,
@@ -1347,41 +1404,54 @@ export async function startServer(options: { listen?: boolean } = {}) {
       const paymentOp = getMeSombPaymentOp();
       if (paymentOp) {
         try {
+          const buyerEmail = typeof metadata?.buyer_email === "string" ? metadata.buyer_email.trim() : "";
+          const buyerName = typeof metadata?.buyer_name === "string" ? metadata.buyer_name.trim() : "";
           const customerPayload =
-            metadata?.buyer_email || metadata?.buyer_name
+            buyerEmail || buyerName
               ? {
-                  email: metadata?.buyer_email || undefined,
-                  firstName: metadata?.buyer_name || undefined,
-                  country,
+                  ...(buyerEmail ? { email: buyerEmail } : {}),
+                  ...(buyerName ? { firstName: buyerName } : {}),
+                  country: normalizedCountry,
                 }
               : undefined;
           const productsPayload = metadata?.item_name
             ? [
                 {
                   name: String(metadata.item_name).slice(0, 100),
-                  category: type || "order",
-                  quantity: Number(metadata.quantity) || 1,
+                  category: String(type || "order"),
+                  quantity: Math.max(1, Number(metadata.quantity) || 1),
                   amount: grossAmount,
                 },
               ]
             : undefined;
 
+          // Use asynchronous mode so Vercel serverless returns immediately while client polls /api/mesomb/status/:reference
           const mesombResp = await paymentOp.makeCollect({
             amount: grossAmount,
-            service,
+            service: normalizedService as "MTN" | "ORANGE" | "AIRTEL",
             payer: normalizedPhone,
             trxID: externalId,
-            country,
-            currency,
+            country: normalizedCountry,
+            currency: normalizedCurrency,
             fees: true,
+            mode: "asynchronous",
             customer: customerPayload,
             products: productsPayload,
           });
 
-          const mesombTxnStatus = String((mesombResp as any)?.transaction?.status || "").toUpperCase();
-          const mesombId = (mesombResp.transaction as any)?.pk || (mesombResp.transaction as any)?.id || externalId;
+          const mesombTxnStatus = String(
+            (mesombResp as any)?.transaction?.status || (mesombResp as any)?.status || "",
+          ).toUpperCase();
+          const mesombId =
+            (mesombResp.transaction as any)?.pk ||
+            (mesombResp.transaction as any)?.id ||
+            (mesombResp as any)?.reference ||
+            externalId;
 
-          if (mesombResp.isOperationSuccess() && mesombResp.isTransactionSuccess()) {
+          if (
+            mesombResp.isOperationSuccess() &&
+            (mesombResp.isTransactionSuccess() || mesombTxnStatus === "SUCCESS")
+          ) {
             await safeDocUpdate("transactions", txnId, {
               status: "success",
               mesomb_transaction_id: mesombId,
@@ -1391,8 +1461,8 @@ export async function startServer(options: { listen?: boolean } = {}) {
             await handlePaymentFulfillment({
               type,
               amount: grossAmount,
-              currency,
-              service,
+              currency: normalizedCurrency,
+              service: normalizedService,
               phone: normalizedPhone,
               userId,
               walletId,
@@ -1432,7 +1502,9 @@ export async function startServer(options: { listen?: boolean } = {}) {
               message: "Confirmez le paiement sur votre téléphone avec votre code PIN.",
             });
           } else {
-            const failMsg = (mesombResp as any).message || (mesombResp as any).detail || "Échec du paiement MeSomb";
+            const failMsg =
+              String((mesombResp as any).message || (mesombResp as any).detail || "").trim() ||
+              "Échec du paiement MeSomb";
             await safeDocUpdate("transactions", txnId, {
               status: "failed",
               failure_reason: failMsg,
@@ -1444,14 +1516,15 @@ export async function startServer(options: { listen?: boolean } = {}) {
             });
           }
         } catch (apiErr: any) {
-          console.error("MeSomb live collect error:", apiErr?.message || apiErr);
+          const errMsg = String(apiErr?.message || "").trim() || "Échec du paiement Mobile Money via MeSomb.";
+          console.error("MeSomb live collect error:", errMsg);
           await safeDocUpdate("transactions", txnId, {
             status: "failed",
-            failure_reason: apiErr?.message || "Erreur passerelle MeSomb",
+            failure_reason: errMsg,
             processed_at: FieldValue.serverTimestamp(),
           });
           return res.status(400).json({
-            error: apiErr?.message || "Échec du paiement Mobile Money via MeSomb.",
+            error: errMsg,
           });
         }
       } else {
@@ -1536,7 +1609,18 @@ export async function startServer(options: { listen?: boolean } = {}) {
       const paymentOp = getMeSombPaymentOp();
       if (paymentOp) {
         try {
-          const checked = await paymentOp.checkTransactions([reference], "EXTERNAL");
+          let checked: any[] = [];
+          const mesombTxnId = String(txnData.mesomb_transaction_id || "").trim();
+          if (mesombTxnId && mesombTxnId !== reference) {
+            try {
+              checked = await paymentOp.checkTransactions([mesombTxnId], "MESOMB");
+            } catch {
+              checked = [];
+            }
+          }
+          if (!Array.isArray(checked) || checked.length === 0) {
+            checked = await paymentOp.checkTransactions([reference], "EXTERNAL");
+          }
           const remoteTxn = Array.isArray(checked) ? checked[0] : null;
           const remoteStatus = String(remoteTxn?.status || "").toUpperCase();
 
@@ -1624,6 +1708,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
   // 7. MeSomb Deposit (User Wallet Withdrawal to Mobile Money — +10% AVYlink withdrawal fee)
   app.post("/api/mesomb/deposit", async (req, res) => {
+    const body = getRequestBody(req);
     const {
       amount,
       service,
@@ -1631,12 +1716,22 @@ export async function startServer(options: { listen?: boolean } = {}) {
       country = "CM",
       currency = "XAF",
       recipient_name,
-    } = req.body;
+    } = body;
 
-    const normalizedPhone = normalizePhoneForMeSomb(phone, country);
+    const normalizedService = String(service || "").trim().toUpperCase();
+    const normalizedCountry = String(country || "CM").trim().toUpperCase();
+    const normalizedCurrency = String(currency || "XAF").trim().toUpperCase() || "XAF";
+    const normalizedPhone = normalizePhoneForMeSomb(String(phone || ""), normalizedCountry);
     const roundedAmount = Math.round(Number(amount) || 0);
 
-    if (!roundedAmount || roundedAmount < 500 || !service || normalizedPhone.length < 8) {
+    if (
+      !Number.isFinite(roundedAmount) ||
+      roundedAmount < 500 ||
+      roundedAmount > 10_000_000 ||
+      !ALLOWED_MESOMB_SERVICES.has(normalizedService) ||
+      !ALLOWED_MESOMB_COUNTRIES.has(normalizedCountry) ||
+      normalizedPhone.length < 8
+    ) {
       return res.status(400).json({
         error: "Paramètres manquants, numéro invalide ou montant minimum non atteint (500 XAF)",
       });
@@ -1648,7 +1743,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
         return res.status(401).json({ error: "Utilisateur non identifié" });
       }
 
-      const wallet = await getOrCreateWalletForUser(userId, currency);
+      const wallet = await getOrCreateWalletForUser(userId, normalizedCurrency);
       const avylinkFee = Math.round(roundedAmount * AVYLINK_WITHDRAWAL_FEE_RATE);
       const netAmount = roundedAmount - avylinkFee;
 
@@ -1657,7 +1752,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
       }
 
       try {
-        await adjustWalletBalance(wallet.id, -roundedAmount, currency);
+        await adjustWalletBalance(wallet.id, -roundedAmount, normalizedCurrency);
       } catch (balErr: any) {
         if (balErr?.message === "INSUFFICIENT_BALANCE") {
           return res.status(400).json({ error: "Solde insuffisant pour ce retrait" });
@@ -1667,6 +1762,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
       const externalId = `WD-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
       const txnId = `txn_wd_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const cleanRecipient = String(recipient_name || "Bénéficiaire").trim() || "Bénéficiaire";
 
       await safeDocSet("transactions", txnId, {
         id: txnId,
@@ -1678,15 +1774,15 @@ export async function startServer(options: { listen?: boolean } = {}) {
         fee_amount: avylinkFee,
         fee_rate: AVYLINK_WITHDRAWAL_FEE_RATE,
         net_amount: netAmount,
-        currency,
-        country,
+        currency: normalizedCurrency,
+        country: normalizedCountry,
         status: "pending",
         refunded: false,
         reference: externalId,
-        payment_method: service,
+        payment_method: normalizedService,
         phone_number: normalizedPhone,
-        recipient_name: (recipient_name || "Bénéficiaire").trim(),
-        description: `Retrait ${service} (${normalizedPhone}) — Net ${netAmount.toLocaleString("fr-FR")} ${currency}`,
+        recipient_name: cleanRecipient,
+        description: `Retrait ${normalizedService} (${normalizedPhone}) — Net ${netAmount.toLocaleString("fr-FR")} ${normalizedCurrency}`,
         created_at: FieldValue.serverTimestamp(),
       });
 
@@ -1696,10 +1792,10 @@ export async function startServer(options: { listen?: boolean } = {}) {
         fee_amount: avylinkFee,
         fee_rate: AVYLINK_WITHDRAWAL_FEE_RATE,
         net_amount: netAmount,
-        service,
-        country,
+        service: normalizedService,
+        country: normalizedCountry,
         phone: normalizedPhone,
-        recipient_name: (recipient_name || "Bénéficiaire").trim(),
+        recipient_name: cleanRecipient,
         status: "pending",
         reference: externalId,
         created_at: FieldValue.serverTimestamp(),
@@ -1710,13 +1806,13 @@ export async function startServer(options: { listen?: boolean } = {}) {
         try {
           const depositResp = await paymentOp.makeDeposit({
             amount: netAmount,
-            service,
+            service: normalizedService as "MTN" | "ORANGE" | "AIRTEL",
             receiver: normalizedPhone,
             trxID: externalId,
-            country,
-            currency,
+            country: normalizedCountry,
+            currency: normalizedCurrency,
             customer: recipient_name
-              ? { firstName: String(recipient_name).trim(), country }
+              ? { firstName: String(recipient_name).trim(), country: normalizedCountry }
               : undefined,
             products: [
               {
@@ -1728,10 +1824,19 @@ export async function startServer(options: { listen?: boolean } = {}) {
             ],
           });
 
-          const depTxnStatus = String((depositResp as any)?.transaction?.status || "").toUpperCase();
-          const mesombId = (depositResp.transaction as any)?.pk || (depositResp.transaction as any)?.id || externalId;
+          const depTxnStatus = String(
+            (depositResp as any)?.transaction?.status || (depositResp as any)?.status || "",
+          ).toUpperCase();
+          const mesombId =
+            (depositResp.transaction as any)?.pk ||
+            (depositResp.transaction as any)?.id ||
+            (depositResp as any)?.reference ||
+            externalId;
 
-          if (depositResp.isOperationSuccess() && depositResp.isTransactionSuccess()) {
+          if (
+            depositResp.isOperationSuccess() &&
+            (depositResp.isTransactionSuccess() || depTxnStatus === "SUCCESS")
+          ) {
             await safeDocUpdate("transactions", txnId, {
               status: "success",
               mesomb_transaction_id: mesombId,

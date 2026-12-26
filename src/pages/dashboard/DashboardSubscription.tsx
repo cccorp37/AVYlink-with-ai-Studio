@@ -730,7 +730,9 @@ export default function DashboardSubscription({ profile }: Props) {
           <div className="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant">
             {billingHistory.map((tx) => {
               const isPaid =
-                tx.status === "completed" || tx.status === "SUCCESS";
+                tx.status === "completed" ||
+                tx.status === "success" ||
+                tx.status === "SUCCESS";
               return (
                 <div
                   key={String(tx.id)}

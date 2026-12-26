@@ -1,5 +1,9 @@
 {
   "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "esModuleInterop": true,
     "allowJs": true,
     "noImplicitAny": false,
     "noUnusedLocals": false,

@@ -79,17 +79,19 @@ function loadFirebaseConfig() {
     }
   } catch (_) {}
 
+  const cleanEnv = (v?: string) => v?.trim().replace(/^["']|["']$/g, "") || "";
+
   return {
     ...baseConfig,
-    apiKey: process.env.FIREBASE_API_KEY?.trim() || process.env.VITE_FIREBASE_API_KEY?.trim() || baseConfig.apiKey,
-    authDomain: process.env.FIREBASE_AUTH_DOMAIN?.trim() || process.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || baseConfig.authDomain,
-    projectId: process.env.FIREBASE_PROJECT_ID?.trim() || process.env.VITE_FIREBASE_PROJECT_ID?.trim() || baseConfig.projectId,
-    storageBucket: process.env.FIREBASE_STORAGE_BUCKET?.trim() || process.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || baseConfig.storageBucket,
-    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID?.trim() || process.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || baseConfig.messagingSenderId,
-    appId: process.env.FIREBASE_APP_ID?.trim() || process.env.VITE_FIREBASE_APP_ID?.trim() || baseConfig.appId,
+    apiKey: cleanEnv(process.env.FIREBASE_API_KEY) || cleanEnv(process.env.VITE_FIREBASE_API_KEY) || baseConfig.apiKey,
+    authDomain: cleanEnv(process.env.FIREBASE_AUTH_DOMAIN) || cleanEnv(process.env.VITE_FIREBASE_AUTH_DOMAIN) || baseConfig.authDomain,
+    projectId: cleanEnv(process.env.FIREBASE_PROJECT_ID) || cleanEnv(process.env.VITE_FIREBASE_PROJECT_ID) || baseConfig.projectId,
+    storageBucket: cleanEnv(process.env.FIREBASE_STORAGE_BUCKET) || cleanEnv(process.env.VITE_FIREBASE_STORAGE_BUCKET) || baseConfig.storageBucket,
+    messagingSenderId: cleanEnv(process.env.FIREBASE_MESSAGING_SENDER_ID) || cleanEnv(process.env.VITE_FIREBASE_MESSAGING_SENDER_ID) || baseConfig.messagingSenderId,
+    appId: cleanEnv(process.env.FIREBASE_APP_ID) || cleanEnv(process.env.VITE_FIREBASE_APP_ID) || baseConfig.appId,
     firestoreDatabaseId:
-      process.env.FIREBASE_DATABASE_ID?.trim() ||
-      process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
+      cleanEnv(process.env.FIREBASE_DATABASE_ID) ||
+      cleanEnv(process.env.VITE_FIREBASE_DATABASE_ID) ||
       baseConfig.firestoreDatabaseId,
   };
 }
@@ -1377,7 +1379,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
           });
 
           const mesombTxnStatus = String((mesombResp as any)?.transaction?.status || "").toUpperCase();
-          const mesombId = mesombResp.transaction?.pk || mesombResp.transaction?.id || externalId;
+          const mesombId = (mesombResp.transaction as any)?.pk || (mesombResp.transaction as any)?.id || externalId;
 
           if (mesombResp.isOperationSuccess() && mesombResp.isTransactionSuccess()) {
             await safeDocUpdate("transactions", txnId, {
@@ -1727,7 +1729,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
           });
 
           const depTxnStatus = String((depositResp as any)?.transaction?.status || "").toUpperCase();
-          const mesombId = depositResp.transaction?.pk || depositResp.transaction?.id || externalId;
+          const mesombId = (depositResp.transaction as any)?.pk || (depositResp.transaction as any)?.id || externalId;
 
           if (depositResp.isOperationSuccess() && depositResp.isTransactionSuccess()) {
             await safeDocUpdate("transactions", txnId, {
@@ -1986,9 +1988,21 @@ export async function startServer(options: { listen?: boolean } = {}) {
   app.post("/api/mesomb/webhook", handleWebhook);
   app.post("/api/mesomb-webhook", handleWebhook);
 
+  // Ensure unhandled API errors always return JSON instead of HTML
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("Express API error:", err);
+    if (!res.headersSent) {
+      res.status(err?.status || 500).json({
+        success: false,
+        error: err?.message || "Erreur serveur interne.",
+      });
+    }
+  });
+
   // Vite middleware for development (only when not on Vercel / Netlify serverless)
   if (process.env.NODE_ENV !== "production" && !isServerless) {
-    const { createServer: createViteServer } = await import("vite");
+    const vitePkg = "vite";
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -1997,7 +2011,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
   } else if (!isServerless) {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
+    app.get("/{*splat}", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

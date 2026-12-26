@@ -1,6 +1,5 @@
 import { auth, googleProvider, appleProvider } from "@/lib/firebase";
 import {
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithCustomToken,
   signOut as firebaseSignOut,
@@ -8,6 +7,15 @@ import {
   updateProfile,
   signInWithPopup,
 } from "firebase/auth";
+
+async function safeReadJson(res: Response): Promise<{ ok: boolean; data: any }> {
+  const raw = await res.text();
+  try {
+    return { ok: true, data: raw ? JSON.parse(raw) : {} };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
 
 function getErrorMessage(error: any): string {
   if (!error) return "Une erreur est survenue.";
@@ -24,8 +32,12 @@ function getErrorMessage(error: any): string {
       return "Le mot de passe doit contenir au moins 6 caractères.";
     case "auth/invalid-email":
       return "Adresse email invalide.";
+    case "auth/unauthorized-domain": {
+      const host = typeof window !== "undefined" ? window.location.hostname : "ce domaine";
+      return `Le domaine exact « ${host} » n'est pas encore autorisé dans Firebase Console (Authentication → Paramètres → Domaines autorisés).`;
+    }
     case "auth/operation-not-allowed":
-      return "Connexion sécurisée en cours via le serveur.";
+      return "Connexion par email indisponible pour le moment. Veuillez réessayer ou utiliser Google.";
     case "auth/popup-closed-by-user":
       return "La fenêtre de connexion a été fermée.";
     case "auth/network-request-failed":
@@ -46,7 +58,14 @@ export const sendVerificationCode = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, fullName }),
     });
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
+    if (!parsed.ok) {
+      return {
+        success: false,
+        error: "Le serveur d'authentification est momentanément indisponible. Réessayez dans quelques instants.",
+      };
+    }
+    const data = parsed.data;
     if (!res.ok || !data.success) {
       return { success: false, error: data.error || "Impossible d'envoyer le code." };
     }
@@ -69,7 +88,14 @@ export const verifyCodeAndSignUp = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, code, password, fullName }),
     });
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
+    if (!parsed.ok) {
+      return {
+        data: null,
+        error: new Error("Le serveur d'inscription n'a pas répondu correctement. Réessayez."),
+      };
+    }
+    const data = parsed.data;
     if (!res.ok || !data.success) {
       return { data: null, error: new Error(data.error || "Code invalide.") };
     }
@@ -99,7 +125,12 @@ export const verifyCodeAndSignUp = async (
       window.dispatchEvent(new Event("avylink_auth_change"));
       return { data: { user: activeUser }, error: null };
     } catch (_) {
-      const activeUser = { uid: data.user?.uid || "usr_" + Date.now(), id: data.user?.uid || "usr_" + Date.now(), email, displayName: fullName } as any;
+      const activeUser = {
+        uid: data.user?.uid || "usr_" + Date.now(),
+        id: data.user?.uid || "usr_" + Date.now(),
+        email,
+        displayName: fullName,
+      } as any;
       localStorage.setItem("avylink_user_session", JSON.stringify(activeUser));
       window.dispatchEvent(new Event("avylink_auth_change"));
       return { data: { user: activeUser }, error: null };
@@ -114,7 +145,6 @@ export const signUp = async (
   password: string,
   fullName?: string,
 ) => {
-  // First send verification code
   const sendRes = await sendVerificationCode(email, fullName);
   if (!sendRes.success) {
     return { data: null, error: new Error(sendRes.error || "Échec de l'envoi du code.") };
@@ -132,15 +162,21 @@ export const signIn = async (email: string, password: string) => {
     );
     return { data: { user: userCredential.user }, error: null };
   } catch (error: any) {
-    // 2. If client SDK fails (e.g. auth/operation-not-allowed or admin credentials),
-    // fallback to server endpoint
+    // 2. Fallback to server credentials endpoint
     try {
       const res = await fetch("/api/auth/login-credentials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const parsed = await safeReadJson(res);
+      if (!parsed.ok) {
+        return {
+          data: null,
+          error: new Error("Impossible de joindre le serveur d'authentification. Veuillez réessayer."),
+        };
+      }
+      const data = parsed.data;
       if (res.ok && data.success) {
         if (data.customToken) {
           try {
@@ -153,7 +189,12 @@ export const signIn = async (email: string, password: string) => {
             console.warn("Custom token sign in failed:", tokenErr);
           }
         }
-        const activeUser = { uid: data.user?.uid || "usr_admin", id: data.user?.uid || "usr_admin", email, displayName: data.user?.displayName || "Utilisateur" } as any;
+        const activeUser = {
+          uid: data.user?.uid || "usr_admin",
+          id: data.user?.uid || "usr_admin",
+          email,
+          displayName: data.user?.displayName || "Utilisateur",
+        } as any;
         localStorage.setItem("avylink_user_session", JSON.stringify(activeUser));
         window.dispatchEvent(new Event("avylink_auth_change"));
         return { data: { user: activeUser }, error: null };
@@ -163,6 +204,10 @@ export const signIn = async (email: string, password: string) => {
       }
     } catch (serverErr) {
       console.warn("Server login fallback failed:", serverErr);
+      return {
+        data: null,
+        error: new Error("Impossible de joindre le serveur d'authentification. Veuillez réessayer."),
+      };
     }
 
     return { data: null, error: new Error(getErrorMessage(error)) };

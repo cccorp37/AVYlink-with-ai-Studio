@@ -27,6 +27,10 @@ function formatAuthError(error: any): string {
       return "Le mot de passe doit comporter au moins 6 caractères.";
     case "auth/invalid-email":
       return "Adresse email invalide.";
+    case "auth/unauthorized-domain": {
+      const host = typeof window !== "undefined" ? window.location.hostname : "ce domaine";
+      return `Le domaine exact « ${host} » n'est pas autorisé dans Firebase Console (Authentication → Paramètres → Domaines autorisés). Ajoutez le sous-domaine complet, pas uniquement « vercel.app ».`;
+    }
     case "auth/operation-not-allowed":
       return "Ce mode de connexion n'est pas encore activé dans Firebase Console (Authentication > Sign-in method).";
     case "auth/popup-closed-by-user":

@@ -32,7 +32,7 @@ export default defineConfig(() => ({
         skipWaiting: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api/, /^\/\.netlify/, /^\/~oauth/, /^\/uploads/],
+        navigateFallbackDenylist: [/^\/api/, /^\/__/, /^\/\.netlify/, /^\/~oauth/, /^\/uploads/],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,woff2}"],
         runtimeCaching: [
           {

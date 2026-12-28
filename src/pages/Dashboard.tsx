@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { firestoreDB as supabase } from "@/lib/db";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { NotificationBanner } from "@/components/NotificationBanner";
+import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
 import { MobileBottomNav } from "@/components/dashboard/MobileBottomNav";
 import { Loader2 } from "lucide-react";
@@ -156,7 +157,7 @@ const Dashboard = () => {
         const newInitial = {
           user_id: user.id,
           username: isAdmin ? "admin" : defaultUsername,
-          display_name: (user as any).user_metadata?.full_name || (isAdmin ? "Administrateur AvyLink" : "Mon Profil"),
+          display_name: (user as any).user_metadata?.full_name || user.displayName || (isAdmin ? "Administrateur AvyLink" : "Mon Profil"),
           bio: "Bienvenue sur ma page officielle AvyLink.",
           plan: isAdmin ? "business" : "free",
           theme: "modern",
@@ -271,6 +272,7 @@ const Dashboard = () => {
       <div className="flex-1 flex flex-col min-h-screen min-w-0 overflow-hidden">
         <DashboardTopbar profile={profile} title={currentTitle} />
         <NotificationBanner />
+        <EmailVerificationBanner />
 
         <AnimatePresence mode="wait">
           <Routes location={location} key={location.pathname}>

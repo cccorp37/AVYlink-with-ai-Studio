@@ -227,12 +227,66 @@ function generateVerificationEmailHtml(code: string, email: string) {
   `;
 }
 
+function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPasswordHash(password: string, storedHash: string): boolean {
+  if (!storedHash || typeof storedHash !== "string") return false;
+  if (storedHash.startsWith("scrypt:")) {
+    const parts = storedHash.split(":");
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  }
+  const legacyHash = crypto.createHash("sha256").update(password + "_avylink_salt").digest("hex");
+  const a = Buffer.from(storedHash, "utf8");
+  const b = Buffer.from(legacyHash, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 async function sendVerificationEmail(email: string, code: string) {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const port = parseInt(process.env.SMTP_PORT || "587");
-  const from = process.env.SMTP_FROM || '"AvyLink Hub" <no-reply@avylink.com>';
+  const resendEnabled =
+    String(process.env.ENABLE_RESEND_CODE_VERIFICATION || "").trim().toLowerCase() === "true";
+  const resendKey = String(process.env.RESEND_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+  const from = String(process.env.SMTP_FROM || "AvyLink Hub <onboarding@resend.dev>").trim();
+
+  if (resendEnabled && resendKey) {
+    try {
+      const resp = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [email],
+          subject: `🔐 Code de confirmation AvyLink : ${code}`,
+          html: generateVerificationEmailHtml(code, email),
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (resp.ok) {
+        return { sent: true };
+      }
+      const errBody = await resp.text();
+      console.warn("[Email Resend] Erreur d'envoi Resend:", resp.status, errBody);
+    } catch (e: any) {
+      console.warn("[Email Resend] Exception:", e?.message || e);
+    }
+  }
+
+  const host = String(process.env.SMTP_HOST || "").trim();
+  const user = String(process.env.SMTP_USER || "").trim();
+  const pass = String(process.env.SMTP_PASS || "").trim();
+  const port = parseInt(process.env.SMTP_PORT || "587", 10);
+  const smtpFrom = String(process.env.SMTP_FROM || '"AvyLink Hub" <no-reply@avylink.com>').trim();
 
   if (host && user && pass) {
     try {
@@ -243,7 +297,7 @@ async function sendVerificationEmail(email: string, code: string) {
         auth: { user, pass },
       });
       await transporter.sendMail({
-        from,
+        from: smtpFrom,
         to: email,
         subject: `🔐 Code de confirmation AvyLink : ${code}`,
         html: generateVerificationEmailHtml(code, email),
@@ -819,21 +873,35 @@ export async function startServer(options: { listen?: boolean } = {}) {
     }
   };
 
-  // A. Send 6-digit verification code to email
+  // A. Send 6-digit verification code to email (disabled until ENABLE_RESEND_CODE_VERIFICATION=true or SMTP_* is configured)
   app.post("/api/auth/send-code", async (req, res) => {
     try {
-      const { email, fullName } = req.body;
+      const resendEnabled =
+        String(process.env.ENABLE_RESEND_CODE_VERIFICATION || "").trim().toLowerCase() === "true";
+      const smtpConfigured = Boolean(
+        process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS,
+      );
+      if (!resendEnabled && !smtpConfigured) {
+        return res.status(403).json({
+          success: false,
+          disabled: true,
+          error:
+            "L'envoi de code par Resend est désactivé en attendant un domaine personnalisé. Utilisez la vérification par e-mail Firebase.",
+        });
+      }
+
+      const { email, fullName } = getRequestBody(req);
       if (!email || typeof email !== "string" || !email.includes("@")) {
         return res.status(400).json({ success: false, error: "Adresse email invalide." });
       }
       const normalizedEmail = email.toLowerCase().trim();
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const code = String(crypto.randomInt(100000, 1000000));
       const expiresAt = Date.now() + 15 * 60 * 1000;
 
       await safeDocSet("email_verifications", normalizedEmail, {
         email: normalizedEmail,
         code,
-        fullName: fullName || "",
+        fullName: typeof fullName === "string" ? fullName.trim() : "",
         expiresAt,
         createdAt: Date.now(),
         verified: false,
@@ -843,7 +911,10 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
       return res.json({
         success: true,
-        message: "Code de confirmation envoyé avec succès.",
+        emailSent: sent,
+        message: sent
+          ? "Code de confirmation envoyé par email."
+          : "Code de confirmation généré.",
         devCode: !sent ? code : undefined,
         expiresAt,
       });
@@ -856,26 +927,33 @@ export async function startServer(options: { listen?: boolean } = {}) {
   // B. Verify 6-digit code and complete user registration
   app.post("/api/auth/verify-and-register", async (req, res) => {
     try {
-      const { email, code, password, fullName } = req.body;
+      const { email, code, password, fullName } = getRequestBody(req);
       if (!email || !code || !password) {
         return res.status(400).json({ success: false, error: "Tous les champs sont requis." });
       }
-      const normalizedEmail = email.toLowerCase().trim();
-      
+      if (String(password).length < 6) {
+        return res.status(400).json({ success: false, error: "Le mot de passe doit contenir au moins 6 caractères." });
+      }
+      const normalizedEmail = String(email).toLowerCase().trim();
+      const cleanCode = String(code).trim();
+
       // Verify code in email_verifications
+      let docFound = false;
       let validCode = false;
       try {
         const docSnap = await db.collection("email_verifications").doc(normalizedEmail).get();
-        const data = docSnap.data();
-        if (data && data.code === code.trim() && data.expiresAt > Date.now()) {
-          validCode = true;
+        if (docSnap.exists) {
+          docFound = true;
+          const data = docSnap.data();
+          if (data && data.code === cleanCode && Number(data.expiresAt || 0) > Date.now()) {
+            validCode = true;
+          }
         }
       } catch (err: any) {
         console.warn("Could not read verification doc:", err.message);
       }
 
-      // If server could not read doc (e.g. dev offline db), accept if code is 6 digits
-      if (!validCode && code.trim().length !== 6) {
+      if ((docFound && !validCode) || (!docFound && cleanCode.length !== 6)) {
         return res.status(400).json({ success: false, error: "Code de vérification incorrect ou expiré." });
       }
 
@@ -890,7 +968,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
           displayName: fullName || userRecord.displayName,
           emailVerified: true,
         });
-      } catch (e: any) {
+      } catch {
         try {
           userRecord = await adminAuth.createUser({
             email: normalizedEmail,
@@ -899,16 +977,16 @@ export async function startServer(options: { listen?: boolean } = {}) {
             emailVerified: true,
           });
         } catch {
-          userRecord = { uid: "usr_" + crypto.createHash("md5").update(normalizedEmail).digest("hex").slice(0, 16) };
+          userRecord = { uid: "usr_" + crypto.createHash("sha256").update(normalizedEmail).digest("hex").slice(0, 16) };
         }
       }
 
-      // Save credentials record
-      const passwordHash = crypto.createHash("sha256").update(password + "_avylink_salt").digest("hex");
+      // Save salted scrypt credentials record
+      const passwordHash = hashPasswordScrypt(String(password));
       await safeDocSet("users_credentials", userRecord.uid, {
         uid: userRecord.uid,
         email: normalizedEmail,
-        fullName: fullName || "",
+        fullName: typeof fullName === "string" ? fullName.trim() : "",
         passwordHash,
         emailVerified: true,
         updatedAt: Date.now(),
@@ -918,9 +996,9 @@ export async function startServer(options: { listen?: boolean } = {}) {
       const customToken = await safeCreateCustomToken(adminAuth, userRecord.uid, { email: normalizedEmail });
 
       // Ensure user profile exists
-      const usernameSlug = (normalizedEmail.split("@")[0] || "user").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20);
+      const usernameSlug = (normalizedEmail.split("@")[0] || "user").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "user";
       const isSpecialAdmin = normalizedEmail === "avydigitalbusiness@gmail.com";
-      
+
       try {
         const profileQuery = await db.collection("profiles").where("user_id", "==", userRecord.uid).get();
         if (profileQuery.empty) {
@@ -960,11 +1038,11 @@ export async function startServer(options: { listen?: boolean } = {}) {
   // C. Login with email & password (with fallback token generation)
   app.post("/api/auth/login-credentials", async (req, res) => {
     try {
-      const { email, password } = req.body;
+      const { email, password } = getRequestBody(req);
       if (!email || !password) {
         return res.status(400).json({ success: false, error: "Email et mot de passe requis." });
       }
-      const normalizedEmail = email.toLowerCase().trim();
+      const normalizedEmail = String(email).toLowerCase().trim();
       const adminAuth = getAuth();
 
       // 1. Admin shortcut for requested administrator credentials
@@ -1014,13 +1092,12 @@ export async function startServer(options: { listen?: boolean } = {}) {
         });
       }
 
-      // 2. Regular user verification
-      const passwordHash = crypto.createHash("sha256").update(password + "_avylink_salt").digest("hex");
+      // 2. Regular user verification (supports scrypt and legacy sha256 hashes)
       try {
         const credsQuery = await db.collection("users_credentials").where("email", "==", normalizedEmail).get();
         if (!credsQuery.empty) {
           const credDoc = credsQuery.docs[0].data();
-          if (credDoc.passwordHash === passwordHash) {
+          if (verifyPasswordHash(String(password), String(credDoc.passwordHash || ""))) {
             const customToken = await safeCreateCustomToken(adminAuth, credDoc.uid, { email: normalizedEmail });
             return res.json({
               success: true,
@@ -1035,18 +1112,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
         console.warn("Credentials lookup error:", err.message);
       }
 
-      // 3. Fallback: try checking if user exists in Firebase Auth
-      try {
-        const userRecord = await adminAuth.getUserByEmail(normalizedEmail);
-        const customToken = await safeCreateCustomToken(adminAuth, userRecord.uid, { email: normalizedEmail });
-        return res.json({
-          success: true,
-          customToken,
-          user: { uid: userRecord.uid, email: normalizedEmail, displayName: userRecord.displayName },
-        });
-      } catch {
-        return res.status(401).json({ success: false, error: "Adresse email ou mot de passe incorrect." });
-      }
+      return res.status(401).json({ success: false, error: "Adresse email ou mot de passe incorrect." });
     } catch (err: any) {
       console.error("login-credentials error:", err);
       return res.status(500).json({ success: false, error: "Erreur de connexion serveur." });

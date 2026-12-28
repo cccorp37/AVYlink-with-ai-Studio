@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { isFirebaseEmailLink } from "@/lib/auth";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import Features from "@/components/Features";
@@ -15,6 +16,10 @@ const Index = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (typeof window !== "undefined" && isFirebaseEmailLink(window.location.href)) {
+      navigate(`/auth/email-link${window.location.search}`, { replace: true });
+      return;
+    }
     if (!loading && user) {
       navigate("/dashboard", { replace: true });
     }

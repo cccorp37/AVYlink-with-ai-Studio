@@ -8,6 +8,7 @@ import { ThemeProvider } from "next-themes";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
 import PublicProfile from "./pages/PublicProfile";
+import EmailLinkCallback from "./pages/EmailLinkCallback";
 import NotFound from "./pages/NotFound";
 
 import InstallApp from "./pages/InstallApp";
@@ -20,6 +21,9 @@ import { OfflineIndicator } from "@/components/OfflineIndicator";
 const queryClient = new QueryClient();
 
 function isPublicPortfolioPath(pathname: string): boolean {
+  if (pathname.startsWith("/auth/")) {
+    return false;
+  }
   if (
     pathname.startsWith("/u/") ||
     pathname.startsWith("/@") ||
@@ -32,7 +36,7 @@ function isPublicPortfolioPath(pathname: string): boolean {
   if (
     clean &&
     !clean.includes("/") &&
-    !["dashboard", "admin", "install", "installer"].includes(
+    !["dashboard", "admin", "install", "installer", "auth"].includes(
       clean.toLowerCase(),
     )
   ) {
@@ -44,7 +48,10 @@ function isPublicPortfolioPath(pathname: string): boolean {
 const App = () => {
   const [splashDone, setSplashDone] = useState(() => {
     if (typeof window !== "undefined") {
-      if (isPublicPortfolioPath(window.location.pathname)) {
+      if (
+        window.location.pathname.startsWith("/auth/") ||
+        isPublicPortfolioPath(window.location.pathname)
+      ) {
         return true;
       }
       return sessionStorage.getItem("splashShown") === "true";
@@ -77,6 +84,7 @@ const App = () => {
                 <BrowserRouter>
                   <Routes>
                     <Route path="/" element={<Index />} />
+                    <Route path="/auth/email-link" element={<EmailLinkCallback />} />
                     <Route path="/dashboard/*" element={<Dashboard />} />
                     <Route
                       path="/admin/*"

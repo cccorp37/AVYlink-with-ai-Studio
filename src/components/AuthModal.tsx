@@ -2,17 +2,33 @@ import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useFirebaseAuth } from "@/hooks/useFirebaseAuth";
 
-import { Eye, EyeOff, Mail, Lock, User, ArrowRight, KeyRound, CheckCircle2, RotateCw, ArrowLeft } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
+  User,
+  ArrowRight,
+  MailCheck,
+  RotateCw,
+  ArrowLeft,
+  Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { signIn, signUp, verifyCodeAndSignUp, sendVerificationCode, resetPassword } from "@/lib/auth";
+import {
+  signIn,
+  signUp,
+  sendFirebaseSignInLink,
+  resetPassword,
+} from "@/lib/auth";
 import { AvyLinkLogo } from "@/components/AvyLinkLogo";
 
-type Mode = "login" | "signup" | "verify" | "forgot";
+type Mode = "login" | "signup" | "email-link" | "email-link-sent" | "forgot";
 
 interface AuthModalProps {
-  defaultMode?: Mode;
+  defaultMode?: "login" | "signup" | "email-link" | "forgot";
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -26,8 +42,6 @@ const AuthModal = ({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
-  const [devCode, setDevCode] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,28 +50,27 @@ const AuthModal = ({
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const interval = setInterval(() => {
-      setResendCooldown((prev) => prev - 1);
+      setResendCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(interval);
   }, [resendCooldown]);
 
-  const handleResendCode = async () => {
+  const handleResendLink = async () => {
     if (resendCooldown > 0 || !email) return;
     setLoading(true);
-    const res = await sendVerificationCode(email, fullName);
+    const { error } = await sendFirebaseSignInLink(email, fullName);
     setLoading(false);
-    if (!res.success) {
+    if (error) {
       toast({
-        title: "Erreur",
-        description: res.error || "Impossible de renvoyer le code.",
+        title: "Erreur d'envoi",
+        description: error.message,
         variant: "destructive",
       });
     } else {
-      if (res.devCode) setDevCode(res.devCode);
       setResendCooldown(60);
       toast({
-        title: "Code renvoyé ✉️",
-        description: "Un nouveau code à 6 chiffres a été envoyé à votre adresse email.",
+        title: "Lien renvoyé ✉️",
+        description: `Un nouveau lien de connexion Firebase a été envoyé à ${email}.`,
       });
     }
   };
@@ -86,7 +99,36 @@ const AuthModal = ({
       return;
     }
 
+    if (mode === "email-link") {
+      const { error } = await sendFirebaseSignInLink(email, fullName);
+      setLoading(false);
+      if (error) {
+        toast({
+          title: "Erreur d'envoi Firebase",
+          description: error.message,
+          variant: "destructive",
+        });
+      } else {
+        setResendCooldown(60);
+        setMode("email-link-sent");
+        toast({
+          title: "Lien envoyé par Firebase ✉️",
+          description: `Cliquez sur le lien reçu à ${email} pour valider et ouvrir votre compte.`,
+        });
+      }
+      return;
+    }
+
     if (mode === "signup") {
+      if (password.length < 6) {
+        setLoading(false);
+        toast({
+          title: "Mot de passe trop court",
+          description: "Le mot de passe doit contenir au moins 6 caractères.",
+          variant: "destructive",
+        });
+        return;
+      }
       const res = await signUp(email, password, fullName);
       setLoading(false);
       if (res.error) {
@@ -96,42 +138,11 @@ const AuthModal = ({
           variant: "destructive",
         });
       } else {
-        if (res.data?.devCode) {
-          setDevCode(res.data.devCode);
-        }
-        setResendCooldown(60);
-        setMode("verify");
         toast({
-          title: "Code de vérification envoyé ✉️",
-          description: "Entrez le code à 6 chiffres reçu par email pour valider votre compte.",
-        });
-      }
-      return;
-    }
-
-    if (mode === "verify") {
-      if (verificationCode.trim().length < 6) {
-        setLoading(false);
-        toast({
-          title: "Code incomplet",
-          description: "Veuillez entrer le code complet à 6 chiffres.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const res = await verifyCodeAndSignUp(email, verificationCode.trim(), password, fullName);
-      setLoading(false);
-      if (res.error) {
-        toast({
-          title: "Erreur de validation",
-          description: res.error.message,
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "Compte activé ! 🎉",
-          description: "Votre email est confirmé et vous êtes connecté avec succès.",
+          title: "Compte créé ! 🎉",
+          description: res.data?.verificationEmailSent
+            ? `Un e-mail de vérification Firebase a été envoyé à ${email}.`
+            : "Votre compte est prêt !",
         });
         onSuccess?.();
         onClose();
@@ -165,16 +176,16 @@ const AuthModal = ({
     >
       <div className="absolute inset-0 bg-obsidian/50 backdrop-blur-sm" />
       <div
-        className="relative bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl shadow-2xl w-full max-w-md p-6 sm:p-8 border border-light-outline-variant dark:border-dark-outline-variant"
+        className="relative bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest rounded-xl shadow-2xl w-full max-w-md p-6 sm:p-8 border border-light-outline-variant dark:border-dark-outline-variant max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Logo */}
         <div className="flex items-center justify-between mb-6">
           <AvyLinkLogo size="md" showText />
-          {mode === "verify" && (
+          {(mode === "email-link" || mode === "email-link-sent") && (
             <button
               type="button"
-              onClick={() => setMode("signup")}
+              onClick={() => setMode("login")}
               className="flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Retour
@@ -187,16 +198,22 @@ const AuthModal = ({
           <h2 className="font-display text-display-lg-mobile text-light-on-surface dark:text-dark-on-surface">
             {mode === "login" && "Connexion"}
             {mode === "signup" && "Créer un compte"}
-            {mode === "verify" && "Confirmez votre email"}
+            {mode === "email-link" && "Connexion par lien E-mail"}
+            {mode === "email-link-sent" && "Vérifiez votre boîte mail"}
             {mode === "forgot" && "Mot de passe oublié"}
           </h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
             {mode === "login" && "Bon retour sur votre studio AvyLink."}
             {mode === "signup" && "Rejoignez +10 000 créateurs en 2 minutes."}
-            {mode === "verify" && (
+            {mode === "email-link" &&
+              "Recevez un lien magique Firebase par e-mail, sans mot de passe."}
+            {mode === "email-link-sent" && (
               <>
-                Entrez le code à 6 chiffres envoyé à{" "}
-                <strong className="text-light-on-surface dark:text-dark-on-surface">{email}</strong>
+                Un lien sécurisé Firebase vient d&apos;être envoyé à{" "}
+                <strong className="text-light-on-surface dark:text-dark-on-surface">
+                  {email}
+                </strong>
+                .
               </>
             )}
             {mode === "forgot" &&
@@ -204,30 +221,72 @@ const AuthModal = ({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === "signup" && (
-            <div>
-              <Label
-                htmlFor="fullName"
-                className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Nom complet
-              </Label>
-              <div className="relative mt-1">
-                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
-                <Input
-                  id="fullName"
-                  type="text"
-                  placeholder="Amina Diallo"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="pl-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
-                />
+        {mode === "email-link-sent" ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-900 dark:text-emerald-200 space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-sm">
+                <MailCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                Lien de vérification envoyé
               </div>
+              <p className="text-xs leading-relaxed opacity-90">
+                Ouvrez votre boîte mail (pensez à vérifier les courriers indésirables/spams) et cliquez sur le lien reçu pour confirmer votre email et accéder immédiatement à AvyLink.
+              </p>
             </div>
-          )}
 
-          {mode !== "verify" && (
+            <Button
+              type="button"
+              onClick={handleResendLink}
+              disabled={resendCooldown > 0 || loading}
+              variant="outline"
+              className="w-full rounded-full h-11 font-label gap-2"
+            >
+              <RotateCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              {resendCooldown > 0
+                ? `Renvoyer le lien (${resendCooldown}s)`
+                : "Renvoyer le lien par e-mail"}
+            </Button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => setMode("email-link")}
+                className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
+              >
+                Modifier l&apos;adresse e-mail
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("login")}
+                className="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
+              >
+                Connexion avec mot de passe
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {(mode === "signup" || mode === "email-link") && (
+              <div>
+                <Label
+                  htmlFor="fullName"
+                  className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Nom complet {mode === "email-link" ? "(optionnel)" : ""}
+                </Label>
+                <div className="relative mt-1">
+                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
+                  <Input
+                    id="fullName"
+                    type="text"
+                    placeholder="Amina Diallo"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="pl-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <Label
                 htmlFor="email"
@@ -248,153 +307,99 @@ const AuthModal = ({
                 />
               </div>
             </div>
-          )}
 
-          {mode !== "forgot" && mode !== "verify" && (
-            <div>
-              <Label
-                htmlFor="password"
-                className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-              >
-                Mot de passe
-              </Label>
-              <div className="relative mt-1">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
-                <Input
-                  id="password"
-                  type={showPwd ? "text" : "password"}
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="pl-10 pr-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-light-outline hover:text-light-on-surface"
-                >
-                  {showPwd ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Verification Code input mode */}
-          {mode === "verify" && (
-            <div className="space-y-3">
+            {mode !== "forgot" && mode !== "email-link" && (
               <div>
                 <Label
-                  htmlFor="verificationCode"
+                  htmlFor="password"
                   className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
                 >
-                  Code de validation à 6 chiffres
+                  Mot de passe
                 </Label>
-                <div className="relative mt-1.5">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
+                <div className="relative mt-1">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-light-outline" />
                   <Input
-                    id="verificationCode"
-                    type="text"
-                    maxLength={6}
-                    autoFocus
-                    placeholder="123456"
-                    value={verificationCode}
-                    onChange={(e) =>
-                      setVerificationCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                    }
+                    id="password"
+                    type={showPwd ? "text" : "password"}
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="pl-11 rounded-lg text-center text-xl font-bold tracking-[6px] border-light-outline-variant dark:border-dark-outline-variant font-mono"
+                    className="pl-10 pr-10 rounded-lg border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-low"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd(!showPwd)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-light-outline hover:text-light-on-surface"
+                  >
+                    {showPwd ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
               </div>
+            )}
 
-              {devCode && (
-                <div
-                  onClick={() => setVerificationCode(devCode)}
-                  className="cursor-pointer p-2.5 rounded-lg bg-cobalt-soft border border-light-primary/20 font-body text-body-sm text-light-primary flex items-center justify-between hover:opacity-90 transition-opacity"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-light-primary" />
-                    Code généré : <strong className="font-mono text-sm tracking-wider">{devCode}</strong>
-                  </span>
-                  <span className="underline font-semibold text-[11px]">Cliquer pour insérer</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant pt-1">
-                <span>Vous n&apos;avez rien reçu ?</span>
+            {mode === "login" && (
+              <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={resendCooldown > 0 || loading}
-                  onClick={handleResendCode}
-                  className="text-light-primary dark:text-dark-primary font-semibold hover:underline disabled:opacity-50 flex items-center gap-1"
+                  onClick={() => setMode("forgot")}
+                  className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
                 >
-                  <RotateCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
-                  {resendCooldown > 0
-                    ? `Renvoyer (${resendCooldown}s)`
-                    : "Renvoyer le code"}
+                  Mot de passe oublié ?
                 </button>
               </div>
-            </div>
-          )}
-
-          {mode === "login" && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setMode("forgot")}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
-              >
-                Mot de passe oublié ?
-              </button>
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg h-11 transition-colors duration-state-change"
-          >
-            {loading ? (
-              <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />{" "}
-                Traitement en cours...
-              </span>
-            ) : (
-              <span className="flex items-center gap-2">
-                {mode === "login" && "Se connecter"}
-                {mode === "signup" && "Continuer & Recevoir le code"}
-                {mode === "verify" && "Confirmer & Activer mon compte"}
-                {mode === "forgot" && "Envoyer le lien"}
-                <ArrowRight className="w-4 h-4" />
-              </span>
             )}
-          </Button>
-        </form>
 
-        {/* Social sign-in — only on login/signup */}
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-lg h-11 transition-colors duration-state-change"
+            >
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />{" "}
+                  Traitement en cours...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  {mode === "login" && "Se connecter"}
+                  {mode === "signup" && "Créer mon compte"}
+                  {mode === "email-link" && "Envoyer le lien par e-mail"}
+                  {mode === "forgot" && "Envoyer le lien"}
+                  <ArrowRight className="w-4 h-4" />
+                </span>
+              )}
+            </Button>
+          </form>
+        )}
+
+        {/* Social & Firebase Email Link sign-in */}
         {(mode === "login" || mode === "signup") && (
           <>
             <div className="flex items-center gap-3 my-5">
               <div className="flex-1 h-px bg-light-outline-variant/70 dark:bg-dark-outline-variant" />
-              <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ou</span>
+              <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                ou
+              </span>
               <div className="flex-1 h-px bg-light-outline-variant/70 dark:bg-dark-outline-variant" />
             </div>
 
             <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setMode("email-link")}
+                className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-light-primary/30 bg-cobalt-soft/60 hover:bg-cobalt-soft text-light-primary transition-colors font-semibold text-sm"
+              >
+                <Sparkles className="w-4 h-4" />
+                Continuer par lien e-mail (sans mot de passe)
+              </button>
               <GoogleSignInButton onSuccess={onSuccess} onClose={onClose} />
               <AppleSignInButton onSuccess={onSuccess} onClose={onClose} />
             </div>
-
-            {typeof window !== "undefined" && window.self !== window.top && (
-              <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant text-center mt-2 leading-relaxed">
-                L&apos;authentification Email + Code à 6 chiffres fonctionne directement dans l&apos;aperçu.
-              </p>
-            )}
           </>
         )}
 
@@ -424,22 +429,13 @@ const AuthModal = ({
               </button>
             </>
           )}
-          {mode === "verify" && (
-            <button
-              type="button"
-              onClick={() => setMode("signup")}
-              className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
-            >
-              Modifier mon adresse email
-            </button>
-          )}
-          {mode === "forgot" && (
+          {(mode === "forgot" || mode === "email-link") && (
             <button
               type="button"
               onClick={() => setMode("login")}
               className="text-light-primary dark:text-dark-primary font-semibold hover:underline"
             >
-              Retour à la connexion
+              Retour à la connexion par mot de passe
             </button>
           )}
         </div>
@@ -462,7 +458,10 @@ function GoogleSignInButton({
   const handleGoogleSignIn = async () => {
     setLoading(true);
     try {
-      await loginWithGoogle();
+      const signedUser = await loginWithGoogle();
+      if (!signedUser) {
+        return;
+      }
       toast({
         title: "Bienvenue ! 👋",
         description: "Connecté avec Google.",
@@ -479,7 +478,7 @@ function GoogleSignInButton({
       const description =
         error?.customMessage ||
         (isNetworkError && isIframe
-          ? "La popup de connexion a été restreinte par l'environnement d'aperçu ou les cookies tiers. Vous pouvez ouvrir l'application dans un nouvel onglet ou vous connecter par email."
+          ? "La popup de connexion a été restreinte par l'environnement d'aperçu ou les cookies tiers. Vous pouvez ouvrir l'application dans un nouvel onglet ou vous connecter par lien email."
           : error?.message || "Impossible de se connecter avec Google.");
 
       toast({
@@ -540,7 +539,10 @@ function AppleSignInButton({
   const handleAppleSignIn = async () => {
     setLoading(true);
     try {
-      await loginWithApple();
+      const signedUser = await loginWithApple();
+      if (!signedUser) {
+        return;
+      }
       toast({ title: "Bienvenue ! 👋", description: "Connecté avec Apple." });
       onSuccess?.();
       onClose();

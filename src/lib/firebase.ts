@@ -91,3 +91,8 @@ googleProvider.setCustomParameters({
 
 // Standard Apple Auth Provider
 export const appleProvider = new OAuthProvider("apple.com");
+appleProvider.addScope("email");
+appleProvider.addScope("name");
+appleProvider.setCustomParameters({
+  locale: "fr",
+});

@@ -5,8 +5,9 @@ import {
   useState,
   ReactNode,
 } from "react";
-import { User, onAuthStateChanged } from "firebase/auth";
+import { User, onAuthStateChanged, getRedirectResult } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { toast } from "@/hooks/use-toast";
 
 interface AuthContextType {
   user: User | null;
@@ -58,6 +59,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     window.addEventListener("avylink_auth_change", syncLocal);
     window.addEventListener("storage", syncLocal);
+
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          (result.user as any).id = result.user.uid;
+          localStorage.setItem("avylink_user_session", JSON.stringify(result.user));
+          setUser(result.user);
+          setLoading(false);
+          window.dispatchEvent(new Event("avylink_auth_change"));
+        }
+      })
+      .catch((err) => {
+        const code = String(err?.code || "");
+        console.warn("Firebase redirect result warning:", code || err?.message || err);
+        if (code && code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+          let description = err?.message || "La connexion par redirection a échoué.";
+          if (code === "auth/operation-not-allowed") {
+            description = "Activez cette méthode (Apple/Google) dans Firebase Console → Authentication → Sign-in method.";
+          } else if (code === "auth/unauthorized-domain") {
+            description = `Ajoutez le domaine « ${window.location.hostname} » aux domaines autorisés dans Firebase Console.`;
+          } else if (code === "auth/account-exists-with-different-credential") {
+            description = "Un compte existe déjà avec cet email via une autre méthode de connexion.";
+          } else if (code === "auth/invalid-credential") {
+            description = "Identifiants OAuth invalides. Vérifiez la configuration dans Firebase Console (handler : https://peerless-gateway-8lkqp.firebaseapp.com/__/auth/handler).";
+          }
+          toast({
+            title: "Erreur de connexion",
+            description,
+            variant: "destructive",
+          });
+        }
+      });
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {

@@ -147,7 +147,7 @@ export default function DashboardAnalytics({ profile }: Props) {
               onClick={() => setPeriod(p)}
               className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 period === p
-                  ? "bg-obsidian text-on-obsidian"
+                  ? "bg-light-primary text-light-on-primary"
                   : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface"
               }`}
             >
@@ -351,7 +351,7 @@ export default function DashboardAnalytics({ profile }: Props) {
                   <div key={link.id} className="space-y-1.5">
                     <div className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-5 h-5 rounded-md bg-obsidian text-on-obsidian font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-md bg-light-primary text-light-on-primary font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
                           {i + 1}
                         </span>
                         <span className="font-medium text-light-on-surface dark:text-dark-on-surface truncate">

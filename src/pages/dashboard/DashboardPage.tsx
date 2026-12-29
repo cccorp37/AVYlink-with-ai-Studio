@@ -1481,7 +1481,7 @@ function BlockEditor({
                     onClick={() => updateContent("block_size", opt.id)}
                     className={`py-2 px-1.5 rounded-lg border text-center transition-colors ${
                       active
-                        ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary dark:border-dark-primary"
+                        ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary dark:border-dark-primary"
                         : "bg-light-surface-container-low/60 dark:bg-dark-surface-container-low border-light-outline-variant/70 dark:border-dark-outline-variant text-light-on-surface-variant hover:border-light-primary"
                     }`}
                   >
@@ -2863,7 +2863,7 @@ export default function DashboardPage({
           onClick={() => setMobileTab("editor")}
           className={`flex-1 py-2 rounded-md font-label text-label-sm transition-colors flex items-center justify-center gap-1.5 ${
             mobileTab === "editor"
-              ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+              ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm"
               : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
           }`}
         >
@@ -2883,7 +2883,7 @@ export default function DashboardPage({
           onClick={() => setMobileTab("preview")}
           className={`flex-1 py-2 rounded-md font-label text-label-sm transition-colors flex items-center justify-center gap-1.5 ${
             mobileTab === "preview"
-              ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+              ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm"
               : "text-light-on-surface-variant dark:text-dark-on-surface-variant"
           }`}
         >
@@ -2944,7 +2944,7 @@ export default function DashboardPage({
                       onClick={() => setBlockCategory(cat.id)}
                       className={`px-3.5 py-1.5 rounded-md font-label text-label-sm shrink-0 transition-colors ${
                         active
-                          ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                          ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"
                           : "bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-primary"
                       }`}
                     >
@@ -3163,7 +3163,7 @@ export default function DashboardPage({
                             className="w-20 h-20 rounded-full object-cover border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest bg-light-surface-container-low shadow-sm"
                           />
                         ) : (
-                          <div className="w-20 h-20 rounded-full bg-obsidian text-on-obsidian flex items-center justify-center text-2xl font-display border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest shadow-sm">
+                          <div className="w-20 h-20 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center text-2xl font-display border-4 border-light-surface-container-lowest dark:border-dark-surface-container-lowest shadow-sm">
                             {(form.display_name || form.username || "U")[0].toUpperCase()}
                           </div>
                         )}
@@ -4023,7 +4023,7 @@ export default function DashboardPage({
           <Button
             size="sm"
             onClick={() => setMobileTab("preview")}
-            className="rounded-full shadow-lg bg-obsidian text-on-obsidian font-label text-label-sm gap-1.5 px-4 h-10"
+            className="rounded-full shadow-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-sm gap-1.5 px-4 h-10"
           >
             <Smartphone className="w-4 h-4" />
             <span>Aperçu live</span>

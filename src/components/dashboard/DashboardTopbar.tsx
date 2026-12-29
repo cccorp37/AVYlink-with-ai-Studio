@@ -229,7 +229,7 @@ export function DashboardTopbar({ profile, title }: Props) {
             aria-label="Menu du profil"
             className="inline-flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low hover:border-light-primary transition-colors"
           >
-            <div className="w-7 h-7 rounded-md overflow-hidden shrink-0 flex items-center justify-center bg-obsidian text-on-obsidian text-xs font-semibold">
+            <div className="w-7 h-7 rounded-md overflow-hidden shrink-0 flex items-center justify-center bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-semibold">
               {profile?.avatar_url && !avatarErr ? (
                 <img
                   src={profile.avatar_url}

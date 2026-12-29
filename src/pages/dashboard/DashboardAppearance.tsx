@@ -1512,7 +1512,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                     <button
                       type="button"
                       onClick={() => navigate("/dashboard/abonnement")}
-                      className="px-4 py-2 rounded-lg bg-obsidian text-on-obsidian font-label text-label-sm shrink-0 hover:opacity-90"
+                      className="px-4 py-2 rounded-lg bg-light-primary hover:bg-light-primary-container dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shrink-0 transition-colors"
                     >
                       Voir les offres
                     </button>
@@ -1548,7 +1548,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => setSelectedButton(style.id)}
                         className={`py-2.5 px-3 font-label text-label-sm transition-all border ${style.cls} ${
                           active
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border-light-outline-variant hover:border-light-primary"
                         }`}
                       >
@@ -1579,7 +1579,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("card_surface_style", s.id as any)}
                         className={`py-2 rounded-lg border font-label text-[11px] transition-colors ${
                           config.card_surface_style === s.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -1605,7 +1605,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("card_border_width", b.id as any)}
                         className={`py-2 rounded-lg border font-label text-[11px] transition-colors ${
                           config.card_border_width === b.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -1633,7 +1633,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("card_shadow", sh.id as any)}
                         className={`py-2 rounded-lg border font-label text-[11px] transition-colors ${
                           config.card_shadow === sh.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -1659,7 +1659,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("card_hover", hv.id as any)}
                         className={`py-2 rounded-lg border font-label text-[11px] transition-colors ${
                           config.card_hover === hv.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -1688,7 +1688,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("social_icon_style", si.id as any)}
                         className={`py-2 rounded-lg border font-label text-[11px] transition-colors ${
                           config.social_icon_style === si.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -1791,7 +1791,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                         onClick={() => updateCfg("heading_scale", sc.id as any)}
                         className={`py-2 rounded-lg border font-label text-label-sm transition-colors ${
                           config.heading_scale === sc.id
-                            ? "bg-obsidian text-on-obsidian border-obsidian dark:bg-dark-primary dark:text-dark-on-primary"
+                            ? "bg-light-primary text-light-on-primary border-light-primary dark:bg-dark-primary dark:text-dark-on-primary"
                             : "bg-light-surface-container-low/50 border-light-outline-variant/70 text-light-on-surface-variant hover:border-light-primary"
                         }`}
                       >
@@ -2061,7 +2061,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                 onClick={() => setPreviewDevice("mobile")}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-label inline-flex items-center gap-1 ${
                   previewDevice === "mobile"
-                    ? "bg-obsidian text-on-obsidian"
+                    ? "bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
                     : "text-light-on-surface-variant"
                 }`}
               >
@@ -2072,7 +2072,7 @@ export default function DashboardAppearance({ profile, onUpdate }: Props) {
                 onClick={() => setPreviewDevice("desktop")}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-label inline-flex items-center gap-1 ${
                   previewDevice === "desktop"
-                    ? "bg-obsidian text-on-obsidian"
+                    ? "bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
                     : "text-light-on-surface-variant"
                 }`}
               >

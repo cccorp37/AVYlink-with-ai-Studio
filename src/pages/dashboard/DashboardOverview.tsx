@@ -460,7 +460,7 @@ export default function DashboardOverview({ profile }: Props) {
             <button
               type="button"
               onClick={() => navigate("/dashboard/portefeuille")}
-              className="px-4 py-2 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary text-xs font-medium hover:opacity-90 transition-opacity shrink-0"
+              className="px-4 py-2 rounded-lg bg-light-primary hover:bg-light-primary-container dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-medium transition-colors shrink-0"
             >
               Retirer
             </button>
@@ -550,7 +550,7 @@ export default function DashboardOverview({ profile }: Props) {
             <button
               type="button"
               onClick={() => navigate("/dashboard/portefeuille")}
-              className="w-full py-2 rounded-lg bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary text-xs font-medium hover:opacity-90 transition-opacity"
+              className="w-full py-2 rounded-lg bg-light-primary hover:bg-light-primary-container dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-medium transition-colors"
             >
               Gérer les retraits
             </button>

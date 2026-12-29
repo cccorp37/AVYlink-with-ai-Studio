@@ -365,7 +365,7 @@ export default function DashboardStore({ profile }: Props) {
             <button
               type="button"
               onClick={() => navigate("/dashboard/portefeuille")}
-              className="px-5 py-2 rounded-full bg-obsidian text-on-obsidian font-label text-label-sm hover:bg-light-primary transition-colors shrink-0"
+              className="px-5 py-2 rounded-full bg-light-primary hover:bg-light-primary-container text-light-on-primary font-label text-label-sm transition-colors shrink-0"
             >
               Retirer les fonds
             </button>
@@ -420,7 +420,7 @@ export default function DashboardStore({ profile }: Props) {
             onClick={() => setFilterType(t.id)}
             className={`px-4 py-1.5 rounded-full font-label text-label-sm shrink-0 transition-colors ${
               filterType === t.id
-                ? "bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary"
+                ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"
                 : "bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant hover:border-light-primary"
             }`}
           >

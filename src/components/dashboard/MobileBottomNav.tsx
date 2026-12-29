@@ -236,7 +236,7 @@ export function MobileBottomNav({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setShowMenuDrawer(false)}
-                  className="flex items-center justify-between p-2.5 rounded-lg bg-obsidian text-on-obsidian shrink-0"
+                  className="flex items-center justify-between p-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shrink-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {activeProfile.avatar_url && !avatarErr ? (
@@ -245,10 +245,10 @@ export function MobileBottomNav({
                         alt=""
                         referrerPolicy="no-referrer"
                         onError={() => setAvatarErr(true)}
-                        className="w-8 h-8 rounded-md object-cover border border-white/20"
+                        className="w-8 h-8 rounded-md object-cover border border-white/25"
                       />
                     ) : (
-                      <div className="w-8 h-8 rounded-md bg-light-primary flex items-center justify-center text-xs font-semibold text-white">
+                      <div className="w-8 h-8 rounded-md bg-white/20 flex items-center justify-center text-xs font-semibold text-white">
                         {(activeProfile.display_name || activeProfile.username || "U")[0].toUpperCase()}
                       </div>
                     )}

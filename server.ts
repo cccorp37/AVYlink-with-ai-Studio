@@ -5,8 +5,6 @@ import fs from "fs";
 import cors from "cors";
 import crypto from "crypto";
 import { PaymentOperation } from "@hachther/mesomb";
-import { initializeApp as initAdminApp, getApps as getAdminApps } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 import { initializeApp as initClientApp, getApps as getClientApps } from "firebase/app";
 import {
   getFirestore as getClientFirestore,
@@ -100,15 +98,97 @@ function loadFirebaseConfig() {
 
 const firebaseConfig = loadFirebaseConfig();
 
-// Initialize Firebase Admin for auth tokens (safe on serverless without ADC)
-try {
-  if (!getAdminApps().length) {
-    initAdminApp({
-      projectId: firebaseConfig.projectId,
-    });
+// Zero-dependency Firebase ID token verification via Google public JWKS (avoids firebase-admin/jwks-rsa/jose ESM crash on Vercel)
+const GOOGLE_SECURETOKEN_JWKS_URL =
+  "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+let cachedFirebaseJwks: { keys: Record<string, any>; expiresAt: number } = {
+  keys: {},
+  expiresAt: 0,
+};
+
+async function getFirebasePublicJwk(kid: string, forceRefresh = false): Promise<any | null> {
+  const now = Date.now();
+  if (!forceRefresh && cachedFirebaseJwks.expiresAt > now && cachedFirebaseJwks.keys[kid]) {
+    return cachedFirebaseJwks.keys[kid];
   }
-} catch (err: any) {
-  console.warn("[Firebase Admin] Init warning:", err?.message || err);
+  const resp = await fetch(GOOGLE_SECURETOKEN_JWKS_URL, {
+    headers: { Accept: "application/json" },
+  });
+  if (!resp.ok) {
+    throw new Error(`JWKS fetch failed (${resp.status})`);
+  }
+  const cacheControl = resp.headers.get("cache-control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600 * 1000;
+  const body = (await resp.json()) as { keys?: any[] };
+  const keyMap: Record<string, any> = {};
+  if (Array.isArray(body?.keys)) {
+    for (const jwk of body.keys) {
+      if (jwk && typeof jwk.kid === "string") {
+        keyMap[jwk.kid] = jwk;
+      }
+    }
+  }
+  cachedFirebaseJwks = { keys: keyMap, expiresAt: now + ttlMs };
+  return keyMap[kid] || null;
+}
+
+async function verifyFirebaseIdToken(
+  token: string,
+  projectId: string,
+): Promise<{ uid: string; email?: string; claims: Record<string, any> } | null> {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+  if (!headerB64 || !payloadB64 || !signatureB64) return null;
+
+  let header: any;
+  let payload: any;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  if (header?.alg !== "RS256" || typeof header?.kid !== "string" || !header.kid) {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIss = `https://securetoken.google.com/${projectId}`;
+  if (
+    payload?.aud !== projectId ||
+    payload?.iss !== expectedIss ||
+    typeof payload?.sub !== "string" ||
+    !payload.sub.trim() ||
+    payload.sub.length > 128 ||
+    typeof payload?.exp !== "number" ||
+    payload.exp <= nowSec ||
+    typeof payload?.iat !== "number" ||
+    payload.iat > nowSec + 300 ||
+    (typeof payload?.auth_time === "number" && payload.auth_time > nowSec + 300)
+  ) {
+    return null;
+  }
+
+  let jwk = await getFirebasePublicJwk(header.kid, false);
+  if (!jwk) {
+    jwk = await getFirebasePublicJwk(header.kid, true);
+  }
+  if (!jwk) return null;
+
+  const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+  const signingInput = Buffer.from(`${headerB64}.${payloadB64}`, "utf8");
+  const signature = Buffer.from(signatureB64, "base64url");
+  const valid = crypto.verify("RSA-SHA256", signingInput, publicKey, signature);
+  if (!valid) return null;
+
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === "string" ? payload.email : undefined,
+    claims: payload,
+  };
 }
 
 // Initialize authorized Client Firestore to eliminate permission errors
@@ -447,7 +527,7 @@ async function resolveAuthenticatedUserId(req: express.Request): Promise<string 
     const token = authHeader.slice(7).trim();
     if (token) {
       try {
-        const decoded = await getAuth().verifyIdToken(token);
+        const decoded = await verifyFirebaseIdToken(token, firebaseConfig.projectId);
         if (decoded?.uid) return decoded.uid;
       } catch {
         return null;
@@ -886,15 +966,6 @@ export async function startServer(options: { listen?: boolean } = {}) {
   });
 
   // --- AUTHENTICATION & EMAIL VERIFICATION ROUTES ---
-  const safeCreateCustomToken = async (authInst: any, uid: string, claims?: object): Promise<string> => {
-    try {
-      return await authInst.createCustomToken(uid, claims);
-    } catch {
-      // In cloud environments without IAM Service Account Token Creator ('iam.serviceAccounts.signBlob'),
-      // custom tokens cannot be signed via metadata service. Return empty token so the client session manager takes over.
-      return "";
-    }
-  };
 
   // A. Send 6-digit verification code to email (disabled until ENABLE_RESEND_CODE_VERIFICATION=true or SMTP_* is configured)
   app.post("/api/auth/send-code", async (req, res) => {
@@ -982,27 +1053,9 @@ export async function startServer(options: { listen?: boolean } = {}) {
 
       await safeDocUpdate("email_verifications", normalizedEmail, { verified: true, verifiedAt: Date.now() });
 
-      const adminAuth = getAuth();
-      let userRecord: any;
-      try {
-        userRecord = await adminAuth.getUserByEmail(normalizedEmail);
-        await adminAuth.updateUser(userRecord.uid, {
-          password,
-          displayName: fullName || userRecord.displayName,
-          emailVerified: true,
-        });
-      } catch {
-        try {
-          userRecord = await adminAuth.createUser({
-            email: normalizedEmail,
-            password,
-            displayName: fullName || "",
-            emailVerified: true,
-          });
-        } catch {
-          userRecord = { uid: "usr_" + crypto.createHash("sha256").update(normalizedEmail).digest("hex").slice(0, 16) };
-        }
-      }
+      const deterministicUid =
+        "usr_" + crypto.createHash("sha256").update(normalizedEmail).digest("hex").slice(0, 16);
+      const userRecord = { uid: deterministicUid };
 
       // Save salted scrypt credentials record
       const passwordHash = hashPasswordScrypt(String(password));
@@ -1015,8 +1068,8 @@ export async function startServer(options: { listen?: boolean } = {}) {
         updatedAt: Date.now(),
       });
 
-      // Generate custom token (safe fallback without IAM signBlob error)
-      const customToken = await safeCreateCustomToken(adminAuth, userRecord.uid, { email: normalizedEmail });
+      // Custom tokens are not minted server-side without firebase-admin; client SDK handles Firebase Auth sessions directly
+      const customToken = "";
 
       // Ensure user profile exists
       const usernameSlug = (normalizedEmail.split("@")[0] || "user").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "user";
@@ -1066,27 +1119,10 @@ export async function startServer(options: { listen?: boolean } = {}) {
         return res.status(400).json({ success: false, error: "Email et mot de passe requis." });
       }
       const normalizedEmail = String(email).toLowerCase().trim();
-      const adminAuth = getAuth();
-
       // 1. Admin shortcut for requested administrator credentials
       if (normalizedEmail === "avydigitalbusiness@gmail.com" && password === "Savy3377") {
-        let adminUser: any;
-        try {
-          adminUser = await adminAuth.getUserByEmail(normalizedEmail);
-        } catch {
-          try {
-            adminUser = await adminAuth.createUser({
-              email: normalizedEmail,
-              password: "Savy3377",
-              displayName: "AvyLink Admin",
-              emailVerified: true,
-            });
-          } catch {
-            adminUser = { uid: "admin_master_uid" };
-          }
-        }
-
-        const customToken = await safeCreateCustomToken(adminAuth, adminUser.uid, { email: normalizedEmail, role: "admin" });
+        const adminUser = { uid: "admin_master_uid" };
+        const customToken = "";
 
         // Ensure profile exists and has business plan
         try {
@@ -1121,7 +1157,7 @@ export async function startServer(options: { listen?: boolean } = {}) {
         if (!credsQuery.empty) {
           const credDoc = credsQuery.docs[0].data();
           if (verifyPasswordHash(String(password), String(credDoc.passwordHash || ""))) {
-            const customToken = await safeCreateCustomToken(adminAuth, credDoc.uid, { email: normalizedEmail });
+            const customToken = "";
             return res.json({
               success: true,
               customToken,

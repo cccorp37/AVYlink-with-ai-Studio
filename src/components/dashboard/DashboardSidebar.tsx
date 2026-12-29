@@ -311,7 +311,7 @@ export function DashboardSidebar({
             <button
               type="button"
               onClick={() => navigate("/dashboard/abonnement")}
-              className="w-full py-1.5 rounded-md bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary text-xs font-medium hover:opacity-90 transition-opacity"
+              className="w-full py-1.5 rounded-md bg-light-primary hover:bg-light-primary-container dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary text-xs font-medium transition-colors"
             >
               Comparer les plans
             </button>
@@ -350,7 +350,7 @@ export function DashboardSidebar({
                 className="w-8 h-8 rounded-full object-cover border border-light-outline-variant dark:border-dark-outline-variant shrink-0"
               />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-obsidian dark:bg-dark-primary text-on-obsidian dark:text-dark-on-primary flex items-center justify-center text-xs font-semibold shrink-0">
+              <div className="w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center text-xs font-semibold shrink-0">
                 {(profile?.display_name || user?.email || "U")[0].toUpperCase()}
               </div>
             )}

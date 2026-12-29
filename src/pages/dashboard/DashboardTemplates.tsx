@@ -1705,7 +1705,7 @@ function TemplateCard({
           <span
             className={`text-[10px] px-2 py-0.5 rounded-md font-mono font-semibold shrink-0 ${
               tpl.isPro
-                ? "bg-obsidian text-on-obsidian"
+                ? "bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
                 : "bg-cobalt-soft text-light-primary"
             }`}
           >
@@ -1741,7 +1741,7 @@ function TemplateCard({
               onUse();
             }}
             disabled={applying}
-            className="flex-1 py-1.5 px-2 rounded-lg bg-obsidian hover:bg-light-primary text-on-obsidian font-label text-[11px] flex items-center justify-center gap-1 transition-colors disabled:opacity-60"
+            className="flex-1 py-1.5 px-2 rounded-lg bg-light-primary hover:bg-light-primary-container dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-[11px] flex items-center justify-center gap-1 transition-colors disabled:opacity-60"
           >
             {applying ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
             Appliquer

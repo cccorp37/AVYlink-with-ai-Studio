@@ -194,7 +194,7 @@ export default function DashboardHeatmap({ profile }: Props) {
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors ${
                 tab === t.id
-                  ? "bg-obsidian text-on-obsidian"
+                  ? "bg-light-primary text-light-on-primary"
                   : "bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant"
               }`}
             >

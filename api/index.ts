@@ -1,13 +1,27 @@
 import type { IncomingMessage, ServerResponse } from "http";
-import { app, startServer } from "../server.js";
 
+type ServerModule = {
+  app: (req: IncomingMessage, res: ServerResponse) => unknown;
+  startServer: (options?: { listen?: boolean }) => Promise<void>;
+};
+
+let serverPromise: Promise<ServerModule> | null = null;
 let readyPromise: Promise<void> | null = null;
+
+async function getServerModule(): Promise<ServerModule> {
+  if (!serverPromise) {
+    serverPromise = import("../server.js") as Promise<ServerModule>;
+  }
+  return serverPromise;
+}
 
 export default async function handler(
   req: IncomingMessage & { url?: string; originalUrl?: string },
   res: ServerResponse,
 ) {
   try {
+    const { app, startServer } = await getServerModule();
+
     if (!readyPromise) {
       readyPromise = startServer({ listen: false });
     }
@@ -27,8 +41,10 @@ export default async function handler(
       req.originalUrl = req.url;
     }
 
-    return (app as any)(req, res);
+    return app(req, res);
   } catch (err: any) {
+    serverPromise = null;
+    readyPromise = null;
     console.error("Vercel API handler error:", err);
     if (!res.headersSent) {
       res.statusCode = 500;

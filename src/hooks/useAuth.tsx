@@ -76,7 +76,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (code && code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
           let description = err?.message || "La connexion par redirection a échoué.";
           if (code === "auth/operation-not-allowed") {
-            description = "Activez cette méthode (Apple/Google) dans Firebase Console → Authentication → Sign-in method.";
+            description = "Activez cette méthode (Google ou E-mail/Mot de passe) dans Firebase Console → Authentication → Sign-in method.";
           } else if (code === "auth/unauthorized-domain") {
             description = `Ajoutez le domaine « ${window.location.hostname} » aux domaines autorisés dans Firebase Console.`;
           } else if (code === "auth/account-exists-with-different-credential") {

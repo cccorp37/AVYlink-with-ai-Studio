@@ -94,7 +94,7 @@ export function EmailVerificationBanner() {
       <div className="flex items-start sm:items-center gap-2.5 min-w-0">
         <MailWarning className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
         <p className="leading-snug">
-          Vérifiez votre adresse email (<strong className="font-semibold">{email}</strong>) via le lien envoyé par Firebase.
+          Vérifiez votre adresse email (<strong className="font-semibold">{email}</strong>) via le lien envoyé par Firebase. S&apos;il n&apos;apparaît pas, regardez dans vos <strong>spams</strong> et marquez-le comme « Non-spam ».
         </p>
       </div>
       <div className="flex items-center gap-2 shrink-0">

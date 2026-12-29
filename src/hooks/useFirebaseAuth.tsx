@@ -6,13 +6,12 @@ import {
   onAuthStateChanged,
   signOut,
   GoogleAuthProvider,
-  OAuthProvider,
   AuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendEmailVerification,
 } from "firebase/auth";
-import { auth, googleProvider, appleProvider } from "@/lib/firebase";
+import { auth, googleProvider } from "@/lib/firebase";
 
 let cachedAccessToken: string | null = null;
 
@@ -28,15 +27,12 @@ function isClosingOrBlockedError(error: any): boolean {
   );
 }
 
-function formatAuthError(error: any, providerLabel?: "Google" | "Apple" | "Email"): string {
+function formatAuthError(error: any): string {
   if (!error) return "Une erreur est survenue.";
   const code = error.code || "";
   switch (code) {
     case "auth/invalid-credential":
     case "auth/wrong-password":
-      if (providerLabel === "Apple") {
-        return "La configuration Apple Sign-In dans Firebase Console ou Apple Developer est invalide ou expirée (vérifiez Services ID, Team ID, Key ID et l'URL de retour https://peerless-gateway-8lkqp.firebaseapp.com/__/auth/handler).";
-      }
       return "Adresse email ou mot de passe incorrect.";
     case "auth/user-not-found":
       return "Aucun compte trouvé avec cet email.";
@@ -53,9 +49,6 @@ function formatAuthError(error: any, providerLabel?: "Google" | "Apple" | "Email
       return `Le domaine exact « ${host} » n'est pas autorisé dans Firebase Console (Authentication → Paramètres → Domaines autorisés). Ajoutez le sous-domaine complet, pas uniquement « vercel.app ».`;
     }
     case "auth/operation-not-allowed":
-      if (providerLabel === "Apple") {
-        return "Apple Sign-In n'est pas encore activé dans Firebase Console (Authentication → Sign-in method → Apple) avec l'URL de redirection https://peerless-gateway-8lkqp.firebaseapp.com/__/auth/handler.";
-      }
       return "Ce mode de connexion n'est pas encore activé dans Firebase Console (Authentication > Sign-in method).";
     case "auth/popup-closed-by-user":
       return "La fenêtre de connexion a été fermée avant la finalisation.";
@@ -91,20 +84,12 @@ export const useFirebaseAuth = () => {
 
   const signInWithProvider = async (
     provider: AuthProvider,
-    providerLabel: "Google" | "Apple",
   ): Promise<User | null> => {
     try {
       const result = await signInWithPopup(auth, provider);
-      if (providerLabel === "Google") {
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        if (credential?.accessToken) {
-          cachedAccessToken = credential.accessToken;
-        }
-      } else if (providerLabel === "Apple") {
-        const credential = OAuthProvider.credentialFromResult(result);
-        if (credential?.accessToken) {
-          cachedAccessToken = credential.accessToken;
-        }
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        cachedAccessToken = credential.accessToken;
       }
       return result.user;
     } catch (error: any) {
@@ -112,19 +97,18 @@ export const useFirebaseAuth = () => {
         typeof window !== "undefined" && window.self === window.top;
 
       // On standalone mobile browsers (outside preview iframe), seamlessly fall back to top-level
-      // redirect to https://peerless-gateway-8lkqp.firebaseapp.com/__/auth/handler when popup
-      // storage/lifecycle triggers "Database is closing/hidden" or popup blocking.
+      // redirect when popup storage/lifecycle triggers "Database is closing/hidden" or popup blocking.
       if (isTopLevel && isClosingOrBlockedError(error)) {
         try {
           await signInWithRedirect(auth, provider);
           return null;
         } catch (redirectErr: any) {
-          console.error(`${providerLabel} redirect fallback error:`, redirectErr);
-          throw new Error(formatAuthError(redirectErr, providerLabel));
+          console.error("Google redirect fallback error:", redirectErr);
+          throw new Error(formatAuthError(redirectErr));
         }
       }
 
-      console.error(`${providerLabel} login error:`, error);
+      console.error("Google login error:", error);
       if (
         error?.code === "auth/network-request-failed" ||
         error?.message?.includes("network-request-failed")
@@ -132,16 +116,14 @@ export const useFirebaseAuth = () => {
         const isIframe =
           typeof window !== "undefined" && window.self !== window.top;
         error.customMessage = isIframe
-          ? `La popup ${providerLabel} a été restreinte par l'environnement d'aperçu ou les cookies tiers de votre navigateur. Veuillez ouvrir l'application dans un nouvel onglet ou vous connecter par email.`
-          : `La connexion ${providerLabel} n'a pas pu joindre les serveurs d'authentification. Vérifiez votre connexion internet ou vos bloqueurs de popups.`;
+          ? "La popup Google a été restreinte par l'environnement d'aperçu ou les cookies tiers de votre navigateur. Veuillez ouvrir l'application dans un nouvel onglet ou vous connecter par email."
+          : "La connexion Google n'a pas pu joindre les serveurs d'authentification. Vérifiez votre connexion internet ou vos bloqueurs de popups.";
       }
-      throw new Error(formatAuthError(error, providerLabel));
+      throw new Error(formatAuthError(error));
     }
   };
 
-  const loginWithGoogle = async () => signInWithProvider(googleProvider, "Google");
-
-  const loginWithApple = async () => signInWithProvider(appleProvider, "Apple");
+  const loginWithGoogle = async () => signInWithProvider(googleProvider);
 
   const loginWithEmail = async (email: string, pass: string) => {
     try {
@@ -149,7 +131,7 @@ export const useFirebaseAuth = () => {
       return result.user;
     } catch (error: any) {
       console.error("Email login error:", error);
-      throw new Error(formatAuthError(error, "Email"));
+      throw new Error(formatAuthError(error));
     }
   };
 
@@ -158,13 +140,13 @@ export const useFirebaseAuth = () => {
       const result = await createUserWithEmailAndPassword(auth, email, pass);
       if (result.user && !result.user.emailVerified) {
         sendEmailVerification(result.user, {
-          url: typeof window !== "undefined" ? window.location.origin : "https://avylink.app",
+          url: typeof window !== "undefined" ? `${window.location.origin}/dashboard` : "https://avylink.app",
         }).catch(() => {});
       }
       return result.user;
     } catch (error: any) {
       console.error("Email registration error:", error);
-      throw new Error(formatAuthError(error, "Email"));
+      throw new Error(formatAuthError(error));
     }
   };
 
@@ -187,7 +169,7 @@ export const useFirebaseAuth = () => {
       return { email: cleanEmail };
     } catch (error: any) {
       console.error("Email link send error:", error);
-      throw new Error(formatAuthError(error, "Email"));
+      throw new Error(formatAuthError(error));
     }
   };
 
@@ -202,7 +184,6 @@ export const useFirebaseAuth = () => {
     user,
     loading,
     loginWithGoogle,
-    loginWithApple,
     loginWithEmail,
     registerWithEmail,
     sendEmailLink,

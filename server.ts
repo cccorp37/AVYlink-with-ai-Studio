@@ -79,7 +79,12 @@ function loadFirebaseConfig() {
     }
   } catch (_) {}
 
-  const cleanEnv = (v?: string) => v?.trim().replace(/^["']|["']$/g, "") || "";
+  const cleanEnv = (v?: string) => v?.trim().replace(/^["']|["']$/g, "").trim() || "";
+  const rawDbId = cleanEnv(process.env.FIREBASE_DATABASE_ID) || cleanEnv(process.env.VITE_FIREBASE_DATABASE_ID);
+  const resolvedDbId =
+    rawDbId && rawDbId !== "(default)" && rawDbId !== "default"
+      ? rawDbId
+      : baseConfig.firestoreDatabaseId || "(default)";
 
   return {
     ...baseConfig,
@@ -89,20 +94,21 @@ function loadFirebaseConfig() {
     storageBucket: cleanEnv(process.env.FIREBASE_STORAGE_BUCKET) || cleanEnv(process.env.VITE_FIREBASE_STORAGE_BUCKET) || baseConfig.storageBucket,
     messagingSenderId: cleanEnv(process.env.FIREBASE_MESSAGING_SENDER_ID) || cleanEnv(process.env.VITE_FIREBASE_MESSAGING_SENDER_ID) || baseConfig.messagingSenderId,
     appId: cleanEnv(process.env.FIREBASE_APP_ID) || cleanEnv(process.env.VITE_FIREBASE_APP_ID) || baseConfig.appId,
-    firestoreDatabaseId:
-      cleanEnv(process.env.FIREBASE_DATABASE_ID) ||
-      cleanEnv(process.env.VITE_FIREBASE_DATABASE_ID) ||
-      baseConfig.firestoreDatabaseId,
+    firestoreDatabaseId: resolvedDbId,
   };
 }
 
 const firebaseConfig = loadFirebaseConfig();
 
-// Initialize Firebase Admin for auth tokens
-if (!getAdminApps().length) {
-  initAdminApp({
-    projectId: firebaseConfig.projectId,
-  });
+// Initialize Firebase Admin for auth tokens (safe on serverless without ADC)
+try {
+  if (!getAdminApps().length) {
+    initAdminApp({
+      projectId: firebaseConfig.projectId,
+    });
+  }
+} catch (err: any) {
+  console.warn("[Firebase Admin] Init warning:", err?.message || err);
 }
 
 // Initialize authorized Client Firestore to eliminate permission errors
@@ -250,11 +256,26 @@ function verifyPasswordHash(password: string, storedHash: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function generateVerificationEmailText(code: string) {
+  return [
+    "Bonjour,",
+    "",
+    "Voici votre code de confirmation AvyLink :",
+    "",
+    code,
+    "",
+    "Ce code est valide pendant 15 minutes.",
+    "Si vous n'avez pas demande ce code, vous pouvez ignorer cet e-mail.",
+    "",
+    "Equipe AvyLink",
+  ].join("\n");
+}
+
 async function sendVerificationEmail(email: string, code: string) {
   const resendEnabled =
     String(process.env.ENABLE_RESEND_CODE_VERIFICATION || "").trim().toLowerCase() === "true";
   const resendKey = String(process.env.RESEND_API_KEY || "").trim().replace(/^["']|["']$/g, "");
-  const from = String(process.env.SMTP_FROM || "AvyLink Hub <onboarding@resend.dev>").trim();
+  const from = String(process.env.SMTP_FROM || "AvyLink <onboarding@resend.dev>").trim();
 
   if (resendEnabled && resendKey) {
     try {
@@ -267,7 +288,8 @@ async function sendVerificationEmail(email: string, code: string) {
         body: JSON.stringify({
           from,
           to: [email],
-          subject: `🔐 Code de confirmation AvyLink : ${code}`,
+          subject: `Votre code de confirmation AvyLink : ${code}`,
+          text: generateVerificationEmailText(code),
           html: generateVerificationEmailHtml(code, email),
         }),
         signal: AbortSignal.timeout(10000),
@@ -286,7 +308,7 @@ async function sendVerificationEmail(email: string, code: string) {
   const user = String(process.env.SMTP_USER || "").trim();
   const pass = String(process.env.SMTP_PASS || "").trim();
   const port = parseInt(process.env.SMTP_PORT || "587", 10);
-  const smtpFrom = String(process.env.SMTP_FROM || '"AvyLink Hub" <no-reply@avylink.com>').trim();
+  const smtpFrom = String(process.env.SMTP_FROM || '"AvyLink" <no-reply@avylink.com>').trim();
 
   if (host && user && pass) {
     try {
@@ -299,7 +321,8 @@ async function sendVerificationEmail(email: string, code: string) {
       await transporter.sendMail({
         from: smtpFrom,
         to: email,
-        subject: `🔐 Code de confirmation AvyLink : ${code}`,
+        subject: `Votre code de confirmation AvyLink : ${code}`,
+        text: generateVerificationEmailText(code),
         html: generateVerificationEmailHtml(code, email),
       });
       return { sent: true };
@@ -308,7 +331,7 @@ async function sendVerificationEmail(email: string, code: string) {
     }
   }
 
-  console.log(`[Email Simulation] ✉️ Code de confirmation pour ${email}: ${code}`);
+  console.log(`[Email Simulation] Code de confirmation pour ${email}: ${code}`);
   return { sent: false, simulated: true };
 }
 

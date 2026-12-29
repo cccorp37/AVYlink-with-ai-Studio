@@ -1,4 +1,4 @@
-import { auth, googleProvider, appleProvider } from "@/lib/firebase";
+import { auth, googleProvider } from "@/lib/firebase";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -442,19 +442,6 @@ export const signInWithGoogle = async () => {
   } catch (error: any) {
     if (typeof window !== "undefined" && window.self === window.top && isClosingOrBlockedError(error)) {
       await signInWithRedirect(auth, googleProvider);
-      return { data: { redirecting: true }, error: null };
-    }
-    return { data: null, error: new Error(getErrorMessage(error)) };
-  }
-};
-
-export const signInWithApple = async () => {
-  try {
-    const userCredential = await signInWithPopup(auth, appleProvider);
-    return { data: { user: userCredential.user }, error: null };
-  } catch (error: any) {
-    if (typeof window !== "undefined" && window.self === window.top && isClosingOrBlockedError(error)) {
-      await signInWithRedirect(auth, appleProvider);
       return { data: { redirecting: true }, error: null };
     }
     return { data: null, error: new Error(getErrorMessage(error)) };

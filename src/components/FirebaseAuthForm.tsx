@@ -4,40 +4,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, LogIn, Sparkles, MailCheck } from "lucide-react";
+import { Mail, Lock, LogIn } from "lucide-react";
 
 export function FirebaseAuthForm() {
   const {
     loginWithGoogle,
-    loginWithApple,
     loginWithEmail,
     registerWithEmail,
-    sendEmailLink,
   } = useFirebaseAuth();
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<"login" | "register" | "email-link">("login");
-  const [linkSent, setLinkSent] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      if (mode === "email-link") {
-        await sendEmailLink(email);
-        setLinkSent(true);
-        toast({
-          title: "Lien de connexion envoyé ✉️",
-          description: `Consultez votre boîte mail (${email}) et cliquez sur le lien Firebase.`,
-        });
-      } else if (mode === "register") {
+      if (isRegistering) {
         await registerWithEmail(email, password);
         toast({
           title: "Inscription réussie",
           description:
-            "Compte créé ! Un lien de vérification Firebase a été envoyé à votre adresse e-mail.",
+            "Compte créé ! Un e-mail de vérification a été envoyé. Pensez à vérifier vos spams/courriers indésirables.",
         });
       } else {
         await loginWithEmail(email, password);
@@ -86,23 +76,6 @@ export function FirebaseAuthForm() {
     }
   };
 
-  const handleApple = async () => {
-    try {
-      const signedUser = await loginWithApple();
-      if (!signedUser) return;
-      toast({
-        title: "Connecté avec Apple",
-        description: "Firebase Auth activé.",
-      });
-    } catch (err: any) {
-      toast({
-        title: "Erreur",
-        description: err.message,
-        variant: "destructive",
-      });
-    }
-  };
-
   return (
     <div className="w-full max-w-sm space-y-4">
       <form
@@ -110,108 +83,61 @@ export function FirebaseAuthForm() {
         className="space-y-4 bg-card p-6 rounded-xl border border-border shadow-sm"
       >
         <h3 className="font-bold text-lg">
-          {mode === "email-link"
-            ? "Connexion par Lien E-mail"
-            : mode === "register"
-              ? "Créer un compte"
-              : "Connexion avec Firebase"}
+          {isRegistering ? "Créer un compte" : "Connexion avec Firebase"}
         </h3>
 
-        {linkSent && mode === "email-link" ? (
-          <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-sm space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
-              <MailCheck className="w-4 h-4" /> Lien envoyé à {email}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Cliquez sur le lien dans votre boîte mail pour vérifier votre email et ouvrir votre compte.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setLinkSent(false)}
-              className="w-full"
-            >
-              Modifier ou renvoyer
-            </Button>
+        <div>
+          <Label htmlFor="fb-email">Email</Label>
+          <div className="relative mt-1">
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              id="fb-email"
+              type="email"
+              placeholder="email@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="pl-10"
+              required
+            />
           </div>
-        ) : (
-          <>
-            <div>
-              <Label htmlFor="fb-email">Email</Label>
-              <div className="relative mt-1">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  id="fb-email"
-                  type="email"
-                  placeholder="email@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-10"
-                  required
-                />
-              </div>
-            </div>
+        </div>
 
-            {mode !== "email-link" && (
-              <div>
-                <Label htmlFor="fb-password">Mot de passe</Label>
-                <div className="relative mt-1">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    id="fb-password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-10"
-                    required
-                  />
-                </div>
-              </div>
-            )}
+        <div>
+          <Label htmlFor="fb-password">Mot de passe</Label>
+          <div className="relative mt-1">
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              id="fb-password"
+              type="password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="pl-10"
+              required
+            />
+          </div>
+        </div>
 
-            <Button type="submit" disabled={loading} className="w-full gap-2">
-              {loading ? (
-                "Chargement..."
-              ) : mode === "email-link" ? (
-                <>
-                  <Sparkles className="w-4 h-4" /> Envoyer le lien Firebase
-                </>
-              ) : (
-                <>
-                  <LogIn className="w-4 h-4" />{" "}
-                  {mode === "register" ? "S'inscrire" : "Se connecter"}
-                </>
-              )}
-            </Button>
-          </>
-        )}
+        <Button type="submit" disabled={loading} className="w-full gap-2">
+          {loading ? (
+            "Chargement..."
+          ) : (
+            <>
+              <LogIn className="w-4 h-4" />{" "}
+              {isRegistering ? "S'inscrire" : "Se connecter"}
+            </>
+          )}
+        </Button>
 
-        <div className="flex flex-col gap-1.5 text-center">
+        <div className="text-center">
           <button
             type="button"
             className="text-xs text-primary hover:underline"
-            onClick={() => {
-              setLinkSent(false);
-              setMode(mode === "register" ? "login" : "register");
-            }}
+            onClick={() => setIsRegistering(!isRegistering)}
           >
-            {mode === "register"
+            {isRegistering
               ? "Déjà un compte ? Se connecter"
               : "Pas de compte ? S'inscrire"}
-          </button>
-          <button
-            type="button"
-            className="text-xs text-muted-foreground hover:text-primary hover:underline"
-            onClick={() => {
-              setLinkSent(false);
-              setMode(mode === "email-link" ? "login" : "email-link");
-            }}
-          >
-            {mode === "email-link"
-              ? "Utiliser un mot de passe"
-              : "Connexion sans mot de passe (Lien E-mail)"}
           </button>
         </div>
       </form>
@@ -223,13 +149,6 @@ export function FirebaseAuthForm() {
           className="w-full gap-2"
         >
           Continuer avec Google
-        </Button>
-        <Button
-          variant="outline"
-          onClick={handleApple}
-          className="w-full gap-2"
-        >
-          Continuer avec Apple
         </Button>
       </div>
     </div>

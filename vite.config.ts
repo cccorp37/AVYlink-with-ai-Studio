@@ -18,13 +18,14 @@ export default defineConfig(() => ({
       registerType: "autoUpdate",
       injectRegister: "auto",
       includeAssets: [
-        "assets/aistudio/file_1769209205263_2_534df93b.jpg",
         "favicon.ico",
         "apple-touch-icon.png",
         "pwa-192x192.png",
         "pwa-512x512.png",
+        "pwa-maskable-512x512.png",
         "icon-192.jpg",
         "icon-512.jpg",
+        "assets/aistudio/file_1769209205263_2_534df93b.jpg",
       ],
       workbox: {
         cleanupOutdatedCaches: true,
@@ -32,7 +33,13 @@ export default defineConfig(() => ({
         skipWaiting: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api/, /^\/__/, /^\/\.netlify/, /^\/~oauth/, /^\/uploads/],
+        navigateFallbackDenylist: [
+          /^\/api/,
+          /^\/__/,
+          /^\/\.netlify/,
+          /^\/~oauth/,
+          /^\/uploads/,
+        ],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,woff2}"],
         runtimeCaching: [
           {
@@ -81,18 +88,6 @@ export default defineConfig(() => ({
         start_url: "/",
         icons: [
           {
-            src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg",
-            sizes: "192x192",
-            type: "image/jpeg",
-            purpose: "any",
-          },
-          {
-            src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg",
-            sizes: "512x512",
-            type: "image/jpeg",
-            purpose: "any maskable",
-          },
-          {
             src: "/pwa-192x192.png",
             sizes: "192x192",
             type: "image/png",
@@ -104,6 +99,12 @@ export default defineConfig(() => ({
             type: "image/png",
             purpose: "any",
           },
+          {
+            src: "/pwa-maskable-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
         ],
         shortcuts: [
           {
@@ -111,14 +112,26 @@ export default defineConfig(() => ({
             short_name: "Dashboard",
             description: "Gérer ma page et mes statistiques",
             url: "/dashboard",
-            icons: [{ src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg", sizes: "192x192" }],
+            icons: [
+              {
+                src: "/pwa-192x192.png",
+                sizes: "192x192",
+                type: "image/png",
+              },
+            ],
           },
           {
             name: "Éditer ma page",
             short_name: "Ma Page",
             description: "Personnaliser mon portfolio",
             url: "/dashboard/page",
-            icons: [{ src: "/assets/aistudio/file_1769209205263_2_534df93b.jpg", sizes: "192x192" }],
+            icons: [
+              {
+                src: "/pwa-192x192.png",
+                sizes: "192x192",
+                type: "image/png",
+              },
+            ],
           },
         ],
         categories: ["social", "productivity", "business"],

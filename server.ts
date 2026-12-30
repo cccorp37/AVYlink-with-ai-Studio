@@ -962,6 +962,8 @@ export async function startServer(options: { listen?: boolean } = {}) {
       status: "ok",
       time: new Date().toISOString(),
       mesombConfigured: Boolean(getMeSombPaymentOp()),
+      firebaseAdmin: false,
+      authVerifier: "node-crypto-jwks",
     });
   });
 

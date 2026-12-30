@@ -8,7 +8,6 @@
 
 [functions]
   node_bundler = "esbuild"
-  external_node_modules = ["firebase-admin"]
 
 # 1. Route all backend API calls (/api/*) to the Netlify Serverless Function
 [[redirects]]

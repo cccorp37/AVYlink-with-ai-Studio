@@ -9,7 +9,7 @@ import {
   setPersistence,
   GoogleAuthProvider,
 } from "firebase/auth";
-import { doc, getDocFromServer, initializeFirestore } from "firebase/firestore";
+import { doc, getDocFromServer, getFirestore, initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
 import firebaseAppletConfig from "../../firebase-applet-config.json";
@@ -73,28 +73,43 @@ export const auth = (() => {
 // Localize Firebase verification / password reset emails in French
 auth.languageCode = "fr";
 
-// Use initializeFirestore with experimentalForceLongPolling for better stability in proxy environments
-export const db = initializeFirestore(
-  app,
-  {
-    experimentalForceLongPolling: true,
-  },
-  firebaseConfig.firestoreDatabaseId,
-);
+// Auto-detect long-polling so browsers use fast WebChannel when available and fall back
+// cleanly behind restrictive proxies instead of hitting spurious [code=unavailable] errors.
+export const db = (() => {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+})();
 
 export const storage = getStorage(app);
 
-// Validate connection to Firestore
+// Validate connection to Firestore when the browser is online
 async function testConnection() {
+  if (typeof window === "undefined") return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, "test", "connection"));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("the client is offline")) {
+  } catch (error: any) {
+    const code = error?.code || "";
+    const message = error instanceof Error ? error.message : String(error || "");
+    if (
+      code !== "unavailable" &&
+      message.includes("the client is offline") &&
+      (typeof navigator === "undefined" || navigator.onLine !== false)
+    ) {
       console.error("Please check your Firebase configuration.");
     }
   }
 }
-testConnection();
+void testConnection();
 
 // Initialize Analytics conditionally
 export let analytics: Analytics | null = null;

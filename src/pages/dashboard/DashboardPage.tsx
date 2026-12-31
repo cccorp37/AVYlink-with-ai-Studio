@@ -63,6 +63,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { firestoreDB as supabase } from "@/lib/db";
+import {
+  getDomainFaviconUrl,
+  readAndCompressIconFile,
+  type GroupLinkItem,
+} from "@/lib/linkIcon";
 import { computeDepositBreakdown } from "@/lib/fees";
 import type { Tables } from "@/lib/types";
 import { VerifiedBadge, BADGE_STYLES } from "@/components/VerifiedBadge";
@@ -391,9 +396,37 @@ function BlockEditor({
   const [form, setForm] = useState({ ...block });
   const [uploadingBlockImg, setUploadingBlockImg] = useState(false);
   const blockImgInputRef = useRef<HTMLInputElement>(null);
+  const [groupIconUploadingIdx, setGroupIconUploadingIdx] = useState<number | null>(null);
+  const [groupIconUrlOpenIdx, setGroupIconUrlOpenIdx] = useState<number | null>(null);
+  const groupIconInputRef = useRef<HTMLInputElement>(null);
+  const groupIconTargetIdxRef = useRef<number | null>(null);
 
   const updateContent = (key: string, value: unknown) => {
     setForm((f) => ({ ...f, content: { ...(f.content || {}), [key]: value } }));
+  };
+
+  const handleGroupLinkIconUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    const idx = groupIconTargetIdxRef.current;
+    e.target.value = "";
+    if (!file || idx === null) return;
+    setGroupIconUploadingIdx(idx);
+    try {
+      const dataUrl = await readAndCompressIconFile(file, 96);
+      setForm((f) => {
+        const currentLinks = [
+          ...(((f.content?.links as GroupLinkItem[]) || []) as GroupLinkItem[]),
+        ];
+        if (!currentLinks[idx]) return f;
+        currentLinks[idx] = { ...currentLinks[idx], icon_url: dataUrl };
+        return { ...f, content: { ...(f.content || {}), links: currentLinks } };
+      });
+    } finally {
+      setGroupIconUploadingIdx(null);
+      groupIconTargetIdxRef.current = null;
+    }
   };
 
   const handleBlockImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -796,6 +829,13 @@ function BlockEditor({
 
           {block.type === "group" && (
             <div className="space-y-4">
+              <input
+                ref={groupIconInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleGroupLinkIconUpload}
+              />
               <div>
                 <label className="text-sm font-medium text-foreground mb-1 block">
                   Description du groupe
@@ -817,13 +857,10 @@ function BlockEditor({
                     type="button"
                     onClick={() => {
                       const links =
-                        (form.content?.links as Array<{
-                          title: string;
-                          url: string;
-                        }>) || [];
+                        (form.content?.links as GroupLinkItem[]) || [];
                       updateContent("links", [
                         ...links,
-                        { title: "", url: "" },
+                        { title: "", url: "", icon_url: "" },
                       ]);
                     }}
                     className="flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
@@ -832,88 +869,207 @@ function BlockEditor({
                   </button>
                 </div>
                 <div className="space-y-3">
-                  {(
-                    (form.content?.links as Array<{
-                      title: string;
-                      url: string;
-                    }>) || []
-                  ).length === 0 && (
+                  {((form.content?.links as GroupLinkItem[]) || []).length ===
+                    0 && (
                     <p className="text-xs text-muted-foreground text-center py-3 bg-muted/30 rounded-xl">
-                      Aucun lien ajouté. Clique sur "Ajouter un lien" pour
-                      commencer.
+                      Aucun lien ajouté. Clique sur &quot;Ajouter un lien&quot;
+                      pour commencer.
                     </p>
                   )}
-                  {(
-                    (form.content?.links as Array<{
-                      title: string;
-                      url: string;
-                    }>) || []
-                  ).map((link, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 bg-muted/30 rounded-xl space-y-2 relative"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const links = [
-                            ...((form.content?.links as Array<{
-                              title: string;
-                              url: string;
-                            }>) || []),
-                          ];
-                          links.splice(idx, 1);
-                          updateContent("links", links);
-                        }}
-                        className="absolute top-2 right-2 p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                      <div>
-                        <label className="text-xs text-muted-foreground mb-0.5 block">
-                          Titre du lien
-                        </label>
-                        <Input
-                          value={link.title}
-                          onChange={(e) => {
-                            const links = [
-                              ...((form.content?.links as Array<{
-                                title: string;
-                                url: string;
-                              }>) || []),
-                            ];
-                            links[idx] = {
-                              ...links[idx],
-                              title: e.target.value,
-                            };
-                            updateContent("links", links);
-                          }}
-                          placeholder="Ex: Mon site web"
-                          className="rounded-lg h-9 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-muted-foreground mb-0.5 block">
-                          URL
-                        </label>
-                        <Input
-                          value={link.url}
-                          onChange={(e) => {
-                            const links = [
-                              ...((form.content?.links as Array<{
-                                title: string;
-                                url: string;
-                              }>) || []),
-                            ];
-                            links[idx] = { ...links[idx], url: e.target.value };
-                            updateContent("links", links);
-                          }}
-                          placeholder="https://..."
-                          className="rounded-lg h-9 text-sm"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                  {((form.content?.links as GroupLinkItem[]) || []).map(
+                    (link, idx) => {
+                      const faviconUrl = getDomainFaviconUrl(link.url, 64);
+                      const isUrlOpen = groupIconUrlOpenIdx === idx;
+                      const isUploading = groupIconUploadingIdx === idx;
+                      return (
+                        <div
+                          key={idx}
+                          className="p-3 bg-muted/30 rounded-xl space-y-2.5 relative border border-border/40"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const links = [
+                                ...((form.content?.links as GroupLinkItem[]) ||
+                                  []),
+                              ];
+                              links.splice(idx, 1);
+                              updateContent("links", links);
+                              if (groupIconUrlOpenIdx === idx) {
+                                setGroupIconUrlOpenIdx(null);
+                              }
+                            }}
+                            aria-label="Supprimer ce lien"
+                            className="absolute top-2 right-2 p-1 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Miniature / Icône du lien */}
+                          <div className="flex items-center gap-2.5 pr-7">
+                            <div className="w-9 h-9 rounded-lg border border-border/60 bg-background flex items-center justify-center overflow-hidden shrink-0">
+                              {link.icon_url ? (
+                                <img
+                                  src={link.icon_url}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                  }}
+                                />
+                              ) : (
+                                <Link2 className="w-4 h-4 text-muted-foreground" />
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <button
+                                type="button"
+                                disabled={isUploading}
+                                onClick={() => {
+                                  groupIconTargetIdxRef.current = idx;
+                                  groupIconInputRef.current?.click();
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-background hover:bg-muted text-[11px] font-medium text-foreground transition-colors disabled:opacity-50"
+                              >
+                                {isUploading ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Upload className="w-3 h-3" />
+                                )}
+                                Importer
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!faviconUrl}
+                                title={
+                                  faviconUrl
+                                    ? "Récupérer automatiquement l'icône du site"
+                                    : "Renseignez d'abord une URL"
+                                }
+                                onClick={() => {
+                                  if (!faviconUrl) return;
+                                  const links = [
+                                    ...((form.content
+                                      ?.links as GroupLinkItem[]) || []),
+                                  ];
+                                  links[idx] = {
+                                    ...links[idx],
+                                    icon_url: faviconUrl,
+                                  };
+                                  updateContent("links", links);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-background hover:bg-muted text-[11px] font-medium text-foreground transition-colors disabled:opacity-40"
+                              >
+                                <Sparkles className="w-3 h-3 text-primary" />
+                                Auto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setGroupIconUrlOpenIdx(isUrlOpen ? null : idx)
+                                }
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                                  isUrlOpen
+                                    ? "border-primary bg-primary/10 text-primary"
+                                    : "border-border bg-background hover:bg-muted text-foreground"
+                                }`}
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                URL
+                              </button>
+                              {link.icon_url && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const links = [
+                                      ...((form.content
+                                        ?.links as GroupLinkItem[]) || []),
+                                    ];
+                                    links[idx] = {
+                                      ...links[idx],
+                                      icon_url: "",
+                                    };
+                                    updateContent("links", links);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                                >
+                                  <X className="w-3 h-3" />
+                                  Retirer
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isUrlOpen && (
+                            <div>
+                              <label className="text-[11px] text-muted-foreground mb-0.5 block">
+                                URL de la miniature / icône
+                              </label>
+                              <Input
+                                value={link.icon_url || ""}
+                                onChange={(e) => {
+                                  const links = [
+                                    ...((form.content
+                                      ?.links as GroupLinkItem[]) || []),
+                                  ];
+                                  links[idx] = {
+                                    ...links[idx],
+                                    icon_url: e.target.value,
+                                  };
+                                  updateContent("links", links);
+                                }}
+                                placeholder="https://.../icone.png"
+                                className="rounded-lg h-8 text-xs"
+                              />
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-0.5 block">
+                              Titre du lien
+                            </label>
+                            <Input
+                              value={link.title}
+                              onChange={(e) => {
+                                const links = [
+                                  ...((form.content?.links as GroupLinkItem[]) ||
+                                    []),
+                                ];
+                                links[idx] = {
+                                  ...links[idx],
+                                  title: e.target.value,
+                                };
+                                updateContent("links", links);
+                              }}
+                              placeholder="Ex: Mon site web"
+                              className="rounded-lg h-9 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs text-muted-foreground mb-0.5 block">
+                              URL
+                            </label>
+                            <Input
+                              value={link.url}
+                              onChange={(e) => {
+                                const links = [
+                                  ...((form.content?.links as GroupLinkItem[]) ||
+                                    []),
+                                ];
+                                links[idx] = {
+                                  ...links[idx],
+                                  url: e.target.value,
+                                };
+                                updateContent("links", links);
+                              }}
+                              placeholder="https://..."
+                              className="rounded-lg h-9 text-sm"
+                            />
+                          </div>
+                        </div>
+                      );
+                    },
+                  )}
                 </div>
               </div>
             </div>
@@ -2010,7 +2166,7 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
   }
 
   if (block.type === "group") {
-    const groupLinks = (c.links as Array<{ title: string; url: string }>) || [];
+    const groupLinks = (c.links as GroupLinkItem[]) || [];
     return (
       <div className="p-2.5 rounded-xl border border-border/40 bg-secondary/20 space-y-1.5">
         <p className="text-[10px] font-bold text-foreground truncate">
@@ -2019,9 +2175,25 @@ function LivePreviewBlock({ block }: { block: PageBlock }) {
         {groupLinks.slice(0, 3).map((l, i) => (
           <div
             key={i}
-            className="px-2.5 py-1.5 rounded-lg bg-background/80 border border-border/40 text-[9px] font-semibold text-foreground flex items-center justify-between"
+            className="px-2 py-1.5 rounded-lg bg-background/80 border border-border/40 text-[9px] font-semibold text-foreground flex items-center justify-between gap-2"
           >
-            <span className="truncate">{l.title || "Lien"}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              {l.icon_url ? (
+                <img
+                  src={l.icon_url}
+                  alt=""
+                  className="w-5 h-5 rounded-md object-cover shrink-0 border border-border/50 bg-white"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              ) : (
+                <div className="w-5 h-5 rounded-md bg-cobalt-soft/70 text-light-primary flex items-center justify-center shrink-0">
+                  <Link2 className="w-2.5 h-2.5" />
+                </div>
+              )}
+              <span className="truncate">{l.title || "Lien"}</span>
+            </div>
             <ExternalLink className="w-2.5 h-2.5 text-muted-foreground flex-shrink-0" />
           </div>
         ))}

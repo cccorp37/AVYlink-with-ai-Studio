@@ -24,6 +24,7 @@ import {
   ShoppingBag,
   Crown,
   HelpCircle,
+  BookOpen,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdmin } from "@/hooks/useAdmin";
@@ -88,6 +89,7 @@ const adminItems = [
   { to: "/dashboard/admin/notifications", label: "Notifications", icon: MessageSquare },
   { to: "/dashboard/admin/maintenance", label: "Maintenance", icon: Settings },
   { to: "/dashboard/admin/tickets", label: "Tickets", icon: MessageSquare },
+  { to: "/dashboard/admin/documentation", label: "Documentation", icon: BookOpen },
   { to: "/dashboard/admin/source-code", label: "Code Source", icon: FileCode },
 ];
 

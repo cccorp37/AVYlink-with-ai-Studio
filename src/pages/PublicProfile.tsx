@@ -50,6 +50,7 @@ import {
   isHexDark,
   isCssDark,
 } from "@/lib/appearance";
+import { normalizeExternalUrl, type GroupLinkItem } from "@/lib/linkIcon";
 
 type ProfileLink = Tables<"profile_links">;
 type Profile = Tables<"profiles"> & {
@@ -995,7 +996,7 @@ function PageBlockRenderer({
     }
 
     case "group": {
-      const links = (c.links as Array<{ title: string; url: string }>) || [];
+      const links = (c.links as GroupLinkItem[]) || [];
       const description = c.description as string;
       if (links.length === 0) return null;
       const grpPadCls =
@@ -1023,19 +1024,30 @@ function PageBlockRenderer({
               link.url ? (
                 <a
                   key={i}
-                  href={
-                    link.url.startsWith("http")
-                      ? link.url
-                      : `https://${link.url}`
-                  }
+                  href={normalizeExternalUrl(link.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between gap-3 p-3 rounded-lg border border-light-outline-variant/60 dark:border-dark-outline-variant bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 hover:border-light-primary transition-colors group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
-                      <ExternalLink className="w-4 h-4" />
-                    </div>
+                    {link.icon_url ? (
+                      <div className="w-8 h-8 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0 overflow-hidden relative">
+                        <ExternalLink className="w-4 h-4" />
+                        <img
+                          src={link.icon_url}
+                          alt=""
+                          loading="lazy"
+                          className="w-8 h-8 rounded-lg object-cover border border-light-outline-variant/60 bg-white absolute inset-0"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+                        <ExternalLink className="w-4 h-4" />
+                      </div>
+                    )}
                     <p className="text-sm font-medium text-light-on-surface dark:text-dark-on-surface truncate group-hover:text-light-primary">
                       {link.title || link.url}
                     </p>

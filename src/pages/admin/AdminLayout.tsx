@@ -14,6 +14,7 @@ import {
   MessageSquare,
   FileCode,
   ArrowLeft,
+  BookOpen,
 } from "lucide-react";
 import { signOut } from "@/lib/auth";
 import { AVYLINK_LOGO_SRC } from "@/components/AvyLinkLogo";
@@ -26,6 +27,7 @@ import AdminSourceCode from "./AdminSourceCode";
 import AdminNotifications from "./AdminNotifications";
 import AdminMaintenance from "./AdminMaintenance";
 import AdminTickets from "./AdminTickets";
+import AdminDocumentation from "./AdminDocumentation";
 
 const navItems = [
   { to: "/admin", label: "Vue d'ensemble", icon: LayoutDashboard, end: true },
@@ -35,6 +37,7 @@ const navItems = [
   { to: "/admin/notifications", label: "Notifications", icon: Bell },
   { to: "/admin/maintenance", label: "Maintenance", icon: Wrench },
   { to: "/admin/tickets", label: "Tickets", icon: MessageSquare },
+  { to: "/admin/documentation", label: "Documentation", icon: BookOpen },
   { to: "/admin/source-code", label: "Code Source", icon: FileCode },
 ];
 
@@ -167,6 +170,7 @@ export default function AdminLayout() {
             <Route path="/notifications" element={<AdminNotifications />} />
             <Route path="/maintenance" element={<AdminMaintenance />} />
             <Route path="/tickets" element={<AdminTickets />} />
+            <Route path="/documentation" element={<AdminDocumentation />} />
             <Route path="/source-code" element={<AdminSourceCode />} />
           </Routes>
         </main>

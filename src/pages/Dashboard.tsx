@@ -40,6 +40,7 @@ import AdminNotifications from "./admin/AdminNotifications";
 import AdminMaintenance from "./admin/AdminMaintenance";
 import AdminTickets from "./admin/AdminTickets";
 import AdminSourceCode from "./admin/AdminSourceCode";
+import AdminDocumentation from "./admin/AdminDocumentation";
 import { useAdmin } from "@/hooks/useAdmin";
 
 type Profile = Tables<"profiles">;
@@ -69,6 +70,7 @@ const getPageTitles = (t: (k: string) => string): Record<string, string> => ({
   "/dashboard/admin/maintenance": "Maintenance",
   "/dashboard/admin/tickets": "Tickets Support",
   "/dashboard/admin/source-code": "Code Source",
+  "/dashboard/admin/documentation": "Documentation",
 });
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -489,6 +491,14 @@ const Dashboard = () => {
                   element={
                     <AnimatedPage>
                       <AdminSourceCode />
+                    </AnimatedPage>
+                  }
+                />
+                <Route
+                  path="/admin/documentation"
+                  element={
+                    <AnimatedPage>
+                      <AdminDocumentation />
                     </AnimatedPage>
                   }
                 />

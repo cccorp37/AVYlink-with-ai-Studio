@@ -1,8 +1,9 @@
-import { Menu, X, LogOut, ArrowRight } from "lucide-react";
+import { Menu, X, LogOut, ArrowRight, Presentation } from "lucide-react";
 import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthModal from "@/components/AuthModal";
+import PresentationViewerModal from "@/components/PresentationViewerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { signOut } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -18,6 +19,7 @@ const navLinks = [
 const Navbar = () => {
   const [open, setOpen] = useState(false);
   const [authModal, setAuthModal] = useState<"login" | "signup" | null>(null);
+  const [showPresentation, setShowPresentation] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, waitForAuth } = useAuth();
   const { toast } = useToast();
@@ -68,6 +70,14 @@ const Navbar = () => {
                 {item.label}
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => setShowPresentation(true)}
+              className="inline-flex items-center gap-1.5 font-label text-label-lg text-light-primary dark:text-dark-primary hover:opacity-80 transition-opacity"
+            >
+              <Presentation className="w-4 h-4" />
+              Présentation
+            </button>
           </nav>
 
           {/* Desktop Actions */}
@@ -136,6 +146,17 @@ const Navbar = () => {
                 {item.label}
               </a>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setShowPresentation(true);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg font-label text-label-lg text-light-primary dark:text-dark-primary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low text-left"
+            >
+              <Presentation className="w-4 h-4" />
+              Voir la présentation
+            </button>
             <div className="pt-2 flex flex-col gap-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant">
               <PWAInstallButton variant="banner" />
               {user ? (
@@ -194,6 +215,11 @@ const Navbar = () => {
           onSuccess={handleAuthSuccess}
         />
       )}
+
+      <PresentationViewerModal
+        open={showPresentation}
+        onClose={() => setShowPresentation(false)}
+      />
     </>
   );
 };

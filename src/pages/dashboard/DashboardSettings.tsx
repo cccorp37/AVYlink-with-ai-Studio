@@ -25,6 +25,7 @@ import {
   Check,
   AlertTriangle,
   UserCircle2,
+  Presentation,
 } from "lucide-react";
 import { firestoreDB as supabase } from "@/lib/db";
 import { Input } from "@/components/ui/input";
@@ -45,6 +46,7 @@ import {
 } from "@/lib/appPalette";
 import DashboardAdvancedSettings from "./DashboardAdvancedSettings";
 import DashboardFormMessages from "./DashboardFormMessages";
+import PresentationViewerModal from "@/components/PresentationViewerModal";
 
 type Profile = Tables<"profiles">;
 
@@ -63,6 +65,7 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
   const { lang, setLang } = useLanguage();
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showPresentation, setShowPresentation] = useState(false);
   const [notifs, setNotifs] = useState(() => {
     try {
       const saved = localStorage.getItem("avylink_notifs");
@@ -338,6 +341,11 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
   ];
 
   const contactItems = [
+    {
+      icon: Presentation,
+      label: "Présentation AvyLink (15 slides)",
+      onClick: () => setShowPresentation(true),
+    },
     {
       icon: BookOpen,
       label: "Guide d'utilisation AvyLink",
@@ -781,6 +789,30 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
         </button>
       </section>
 
+      {/* Presentation Card */}
+      <section className="rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/80 dark:border-dark-outline-variant p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-cobalt-soft text-light-primary flex items-center justify-center shrink-0">
+            <Presentation className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
+              Présentation AvyLink
+            </h3>
+            <p className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              Visionnez ou lisez la présentation complète (diaporama &amp; PDF)
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPresentation(true)}
+          className="px-3.5 py-2 rounded-lg bg-light-primary hover:bg-light-primary-container text-light-on-primary text-xs font-medium shrink-0 transition-colors"
+        >
+          Voir la présentation
+        </button>
+      </section>
+
       {/* Assistance & Useful Links */}
       <section className="space-y-2.5">
         <h3 className="text-sm font-semibold text-light-on-surface dark:text-dark-on-surface">
@@ -877,6 +909,11 @@ export default function DashboardSettings({ profile, onUpdate }: Props) {
           </div>
         )}
       </section>
+
+      <PresentationViewerModal
+        open={showPresentation}
+        onClose={() => setShowPresentation(false)}
+      />
     </div>
   );
 }

@@ -8,10 +8,12 @@ import {
   TrendingUp,
   Zap,
   Download,
+  Presentation,
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AuthModal from "@/components/AuthModal";
+import PresentationViewerModal from "@/components/PresentationViewerModal";
 import { useAuth } from "@/hooks/useAuth";
 import heroBg from "@/assets/hero-bg.jpg";
 
@@ -24,6 +26,7 @@ const stats = [
 
 const Hero = () => {
   const [showAuth, setShowAuth] = useState(false);
+  const [showPresentation, setShowPresentation] = useState(false);
   const [handleInput, setHandleInput] = useState("");
   const { waitForAuth } = useAuth();
   const navigate = useNavigate();
@@ -116,6 +119,14 @@ const Hero = () => {
                 >
                   <Download className="w-3.5 h-3.5" />
                   Installer la mini-app
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPresentation(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cobalt-soft text-light-primary dark:bg-dark-surface-container-low dark:text-dark-primary font-label text-label-sm hover:opacity-90 transition-opacity"
+                >
+                  <Presentation className="w-3.5 h-3.5" />
+                  Voir la présentation
                 </button>
               </div>
             </div>
@@ -214,6 +225,11 @@ const Hero = () => {
           onSuccess={handleAuthSuccess}
         />
       )}
+
+      <PresentationViewerModal
+        open={showPresentation}
+        onClose={() => setShowPresentation(false)}
+      />
     </>
   );
 };
